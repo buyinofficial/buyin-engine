@@ -182,6 +182,28 @@ function verifyStopNext(order, consoleKey, now = Date.now()) {
 }
 
 /**
+ * [ROOM_STAKES_0_10_79] 방장 「판돈 바꾸기」 — 콘솔이 서명한 주문 { v:1, typ:'room-stakes', roomId, sb, bb, cap?, unit?, prev:{sb,bb}, exp }.
+ *   대기실(판 없음)에서만 테이블 규칙의 SB·BB·레이크 상한·1바이인(표시)을 바꾼다. 카드·칩·자리와 무관. prev 는 지금 테이블 값과 같아야 한다(낡은 주문 막음)
+ */
+function verifyStakes(order, consoleKey, now = Date.now()) {
+    const t = String(order || '');
+    const dot = t.indexOf('.');
+    if (!t || t.length > MAX_TICKET || dot <= 0) throw new TicketError('bad stakes order');
+    const body = t.slice(0, dot);
+    if (!C.verify(consoleKey, body, t.slice(dot + 1))) throw new TicketError('stakes order signature is not the console\'s');
+    let p;
+    try { p = b64uJson(body); } catch (_e) { throw new TicketError('bad stakes order'); }
+    if (!p || p.v !== 1 || p.typ !== 'room-stakes' || !/^[A-Za-z0-9_-]{1,32}$/.test(String(p.roomId || ''))) throw new TicketError('bad stakes order');
+    if (!(Number(p.exp) > now) || Number(p.exp) > now + 10 * 60 * 1000) throw new TicketError('stakes order expired');
+    const num = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e12;
+    if (!num(p.sb) || !num(p.bb) || p.bb < p.sb) throw new TicketError('bad stakes');
+    if (p.cap !== undefined && p.cap !== null && !num(p.cap)) throw new TicketError('bad stakes cap');
+    if (p.unit !== undefined && !num(p.unit)) throw new TicketError('bad stakes unit');
+    if (!p.prev || !num(p.prev.sb) || !num(p.prev.bb)) throw new TicketError('bad stakes prev');
+    return { roomId: String(p.roomId), sb: p.sb, bb: p.bb, cap: p.cap > 0 ? p.cap : 0, unit: p.unit || 0, prev: { sb: p.prev.sb, bb: p.prev.bb } };
+}
+
+/**
  * [AVATAR_LIVE_0_10_32] 게임 중 프로필 그림 바꾸기 — 콘솔이 서명한 주문 { v:1, typ:'avatar', tid, avatar, exp }.
  *   avatar 는 리소스 서버 안 경로(좌석표 player.avatar 와 같은 모양) — 칩·카드와 무관, 그 좌석의 그림만
  */
@@ -200,4 +222,4 @@ function verifyAvatar(order, consoleKey, now = Date.now()) {
     return { tid: String(p.tid), avatar };
 }
 
-module.exports = { verifyKick, verifyBombTest, verifyStopNext, verifyAvatar, verifyTicket, signTicket, TicketError };
+module.exports = { verifyKick, verifyBombTest, verifyStopNext, verifyStakes, verifyAvatar, verifyTicket, signTicket, TicketError };

@@ -262,6 +262,48 @@ test('[STOP_NEXT_0_10_69] 방장 「이 판 뒤 종료」 — 판이 끝나면 �
     assert.ok(r2.found);
 });
 
+test('[ROOM_STAKES_0_10_79] 방장 「판돈 바꾸기」 — 대기실에서만, 칩·자리 그대로, 준비가 풀리고 새 판은 새 블라인드, 옛 규칙 좌석표는 못 앉는다', () => {
+    const env = setup(3, { sessionMin: 60 });
+    const { server, clock, players, consoleKeys, out } = env;
+    const room = server.rooms.get('r1');
+    const R0 = room.rules;
+    const order = (o = {}) => signTicket({ v: 1, typ: 'room-stakes', roomId: 'r1', exp: clock.now() + 60000, sb: R0.sb * 2, bb: R0.bb * 2, cap: R0.bb * 2 * 5, unit: R0.bb * 2 * 50, prev: { sb: R0.sb, bb: R0.bb }, ...o }, consoleKeys.privateKey);
+    assert.throws(() => server.setStakes(signTicket({ v: 1, typ: 'room-stakes', roomId: 'r1', exp: clock.now() + 60000, sb: 2, bb: 4, prev: { sb: R0.sb, bb: R0.bb } }, C.generateKeyPair().privateKey)), /signature/);
+    waitHand(clock, () => room);
+    assert.ok(room.hand && room.session);
+    assert.throws(() => server.setStakes(order()), /waiting room/, '판 도중엔 안 된다');
+    // 멈춘 뒤 대기실
+    server.stopNext(signTicket({ v: 1, typ: 'stop-next', roomId: 'r1', exp: clock.now() + 60000 }, consoleKeys.privateKey));
+    for (const p of players) p.noReady = true;
+    const fin = () => { for (let g = 0; g < 60 && room.hand; g++) { const h = room.hand; if (h.toAct === null) { clock.advance(200); continue; } const p = players.find((x) => x.seat === h.toAct); const tt = lastTurn(p); const a = tt.toCall > 0 ? 'FOLD' : 'CHECK'; server.command(p.token, { type: 'act', q: tt.q, action: a, amount: 0, sig: C.sign(p.sig.privateKey, C.msgAction(tt.handId, tt.q, a, 0)) }); } };
+    fin(); clock.advance(30000);
+    assert.ok(room.gate && !room.hand && !room.session);
+    const stacks = room.seats.filter(Boolean).map((x) => x.stack);
+    for (const p of players) server.command(p.token, { type: 'ready' });   // 준비해 둔 상태에서 바꾸면 풀린다(카운트다운도)
+    assert.throws(() => server.setStakes(order({ prev: { sb: 9, bb: 18 } })), /stakes changed/, '낡은 주문');
+    assert.deepStrictEqual(server.setStakes(order()), { found: true, applied: true });
+    assert.ok(!room.hand && room.gate && room.seats.filter(Boolean).every((x) => !x.ready), '준비가 풀린다');
+    assert.deepStrictEqual(room.seats.filter(Boolean).map((x) => x.stack), stacks, '칩 그대로');
+    assert.strictEqual(room.rules.bb, R0.bb * 2); assert.strictEqual(room.rules.rake.cap, R0.bb * 10); assert.strictEqual(room.rules.unit, R0.bb * 100);
+    assert.ok(players[0].events.some((x) => x[0] === 'stakes' && x[1].bb === R0.bb * 2 && x[1].prev.bb === R0.bb), '모두에게 알림');
+    assert.deepStrictEqual(server.setStakes(order()), { found: true, applied: true, same: true }, '같은 주문 다시 — 그대로');
+    assert.strictEqual(out.filter((x) => x.kind === 'settle').length, 0, '정산 없음');
+    // 옛 규칙 좌석표는 못 앉고, 새 규칙 좌석표는 앉는다
+    const tk = (rules, i) => signTicket({ v: 1, tid: 'tids_' + i + '_' + crypto.randomBytes(4).toString('hex'), exp: clock.now() + 60000, room: rules,
+        player: { sessionId: 'sess_s' + i + crypto.randomBytes(4).toString('hex'), odcId: 'sx' + i, nickname: 'SX' + i }, currency: 'USDT', buyIn: R0.bb * 200 }, consoleKeys.privateKey);
+    assert.throws(() => server.join(tk(R0, 1)), /rules differ/);
+    const j2 = server.join(tk({ ...room.rules }, 2));
+    assert.ok(j2.token);
+    server.command(j2.token, { type: 'leave' });   // 준비 대기에 끼지 않게 — 앉을 수 있는지만 본다
+    // 새 판은 새 블라인드
+    for (const p of players) { p.noReady = false; server.command(p.token, { type: 'ready' }); }
+    waitHand(clock, () => room);
+    assert.ok(room.hand);
+    const core = server._core(room.hand);
+    assert.strictEqual(core.bigBlind, R0.bb * 2, '새 BB 로 시작');
+    assert.throws(() => server.setStakes(order({ sb: R0.sb, bb: R0.bb, prev: { sb: R0.sb * 2, bb: R0.bb * 2 } })), /waiting room/, '게임이 다시 돌면 안 된다');
+});
+
 test('[ROOM_HIST_0_10_69] 좌석표 hist·carry — 프로필 바이인 개수·금액·손익이 이어진다(표시용, 칩은 좌석표 금액 그대로)', () => {
     const env = setup(0);
     const { server, consoleKeys, clock } = env;
@@ -402,7 +444,7 @@ test('테이블: 한 좌석에 붙는 이벤트 연결은 3개까지', () => {
     assert.throws(() => server.subscribe(p.token, conn()), /too many connections/);
 });
 
-test('테이블: 타임뱅크 — 앉을 때 3장, 내 차례에 한 차례 한 장, 마감 +20초, 남의 차례엔 안 됨', () => {
+test('테이블: 타임뱅크 — 앉을 때 6장([TB6_0_10_74]), 내 차례에 한 차례 한 장, 마감 +20초, 남의 차례엔 안 됨', () => {
     const env = setup(2);
     const { server, clock, players } = env;
     clock.advance(5000);
@@ -412,16 +454,16 @@ test('테이블: 타임뱅크 — 앉을 때 3장, 내 차례에 한 차례 한 
     assert.throws(() => server.command(other.token, { type: 'timebank' }), /not your turn/);
     const before = room.hand.deadline;
     const r = server.command(me.token, { type: 'timebank' });
-    assert.strictEqual(r.left, 2);
+    assert.strictEqual(r.left, 5);
     assert.strictEqual(room.hand.deadline, before + 20000);
     assert.throws(() => server.command(me.token, { type: 'timebank' }), /already used this turn/);
-    assert.ok(other.events.some(([ev, d]) => ev === 'timebank' && d.seat === me.seat && d.left === 2), '같은 방에 알린다');
+    assert.ok(other.events.some(([ev, d]) => ev === 'timebank' && d.seat === me.seat && d.left === 5), '같은 방에 알린다');
     // 원래 마감(20초)이 지나도 시간 초과가 아니다 — 늘어난 마감에서만
     clock.advance(25000);
     assert.strictEqual(room.hand.toAct, me.seat, '아직 내 차례');
     clock.advance(16000);
     assert.notStrictEqual(room.hand && room.hand.handId === turn.handId && room.hand.toAct, me.seat);
-    assert.strictEqual(server.snapshot(room, room.seats[me.seat]).me.timeBank, 2);
+    assert.strictEqual(server.snapshot(room, room.seats[me.seat]).me.timeBank, 5);
 });
 
 test('테이블: 이모티콘·채팅 — 같은 방 좌석에만 전달, 목록 밖·빈 글·도배는 거절, 기록·콘솔로 가지 않는다', () => {
@@ -775,8 +817,8 @@ test('테이블: 게임 시간 — 첫 판부터 재고, 3분 전 안내, 시간
     for (let i = 0; i < 6 && !events('session').some((x) => x.event === 'ended'); i++) { fold(); waitHand(clock, () => room); }
     assert.deepStrictEqual(finals().map((x) => x.finalNo), [1, 2, 3], '마지막 1·2·3판');
     assert.ok(events('session').some((x) => x.event === 'ended'), '게임 끝');
-    assert.ok(room.seats.filter(Boolean).every((s) => s.timeBank === 3), '[TB_RESET_0_10_29] 게임 시간이 끝나면 타임뱅크 3장으로');
-    assert.strictEqual(lastOf(players[0], 'timebank-reset').left, 3);
+    assert.ok(room.seats.filter(Boolean).every((s) => s.timeBank === 6), '[TB_RESET_0_10_29] 게임 시간이 끝나면 타임뱅크 6장으로([TB6_0_10_74])');
+    assert.strictEqual(lastOf(players[0], 'timebank-reset').left, 6);
     clock.advance(30000);
     assert.ok(!room.hand && room.gate, '준비 게이트로 돌아갔다 — 더 시작하지 않는다');
     assert.ok(server.rooms.get('r1') === room, '방은 그대로');
@@ -849,7 +891,7 @@ test('[RAISE_TIME_0_10_9] 레이즈 바를 처음 잡으면 한 차례에 한 �
     assert.ok(other.events.some(([ev, d]) => ev === 'raise-time' && d.seat === me.seat), '같은 방에 알린다');
 });
 
-test('[SHOW_CARDS_0_10_9] 폴드승 승자만 다음 판 전까지 한 번 카드를 보여 준다 — 보인 카드는 그 판 카드 약속과 맞고 자기 카드다', () => {
+test('[SHOW_CARDS_0_10_9] [SHOW_LOSER_0_10_72] 폴드승 승자·폴드한 사람 모두 다음 판 전까지 한 번 카드를 보여 준다 — 보인 카드는 그 판 카드 약속과 맞고 자기 카드다', () => {
     const env = setup(2);
     const { server, players, clock, engine } = env;
     const corePub = C.importPublicJwk(engine.call('info').keys.ecdh);
@@ -869,7 +911,7 @@ test('[SHOW_CARDS_0_10_9] 폴드승 승자만 다음 판 전까지 한 번 카�
     const t = lastTurn(actor);
     server.command(actor.token, { type: 'act', q: t.q, action: 'FOLD', amount: 0, sig: C.sign(actor.sig.privateKey, C.msgAction(t.handId, t.q, 'FOLD', 0)) });
     assert.ok(!room.hand, '폴드승으로 끝');
-    assert.throws(() => server.command(actor.token, { type: 'show', which: 'both' }), /nothing to show/, '진 사람은 못 보여 준다');
+    assert.throws(() => server.command(actor.token, { type: 'show', which: 'middle' }), /bad show choice/);
     assert.throws(() => server.command(winner.token, { type: 'show', which: 'middle' }), /bad show choice/);
     const r = server.command(winner.token, { type: 'show', which: 'left' });
     assert.strictEqual(r.cards, 1);
@@ -882,6 +924,14 @@ test('[SHOW_CARDS_0_10_9] 폴드승 승자만 다음 판 전까지 한 번 카�
     assert.ok(ev[1].cards.every((x) => !mine[actor.seat].includes(x.c)), '남의 카드는 없다');
     assert.deepStrictEqual(Object.keys(ev[1]).sort(), ['cards', 'handId', 'seat', 'which'], '덱·씨앗 같은 다른 값은 없다');
     assert.throws(() => server.command(winner.token, { type: 'show', which: 'right' }), /already shown/, '한 번만');
+    // [SHOW_LOSER_0_10_72] 진 사람(폴드)도 자기 카드만, 한 번
+    const rl = server.command(actor.token, { type: 'show', which: 'both' });
+    assert.strictEqual(rl.cards, 2);
+    const evl = [...winner.events].reverse().find((x) => x[0] === 'shown');
+    assert.ok(evl && evl[1].seat === actor.seat);
+    for (const op of evl[1].cards) assert.ok(cards.checkOpening(hid, pub.commitments, op), '진 사람 카드도 약속과 맞는다');
+    assert.deepStrictEqual(evl[1].cards.map((x) => x.c), mine[actor.seat], '진 사람 자기 카드 두 장');
+    assert.throws(() => server.command(actor.token, { type: 'show', which: 'left' }), /already shown/, '진 사람도 한 번만');
     // 다음 판이 시작되면 늦다
     waitHand(clock, () => server.rooms.get('r1'));
     assert.ok(room.hand);
@@ -1040,6 +1090,28 @@ test('[GUEST_WATCH_0_10_27] 방 코드 관전 회원 — 공개 이벤트만(봉
     assert.ok(env.out.some((x) => x.kind === 'hand-record'));
     server.join(ticket('g1', { buyIn: R.bb * 100 }));
     assert.throws(() => server.command(j.token, { type: 'leave' }), /unknown token/, '앉으면 관전이 끝난다');
+});
+
+test('[WATCH_LIST_0_10_78] 누가 관전 중인지 — 방장 관전 화면만 이름 목록을 받고, 앉은 회원·코드 관전 회원은 숫자만', () => {
+    const env = setup(2);
+    const { server, clock, players, consoleKeys } = env;
+    const R = server.rooms.get('r1').rules;
+    const ticket = (who, extra) => signTicket({ v: 1, tid: 'tidl_' + crypto.randomBytes(6).toString('hex'), exp: clock.now() + 60000, room: R,
+        player: { sessionId: 'sessl_' + crypto.randomBytes(6).toString('hex'), odcId: who, nickname: 'N-' + who }, currency: 'USDT', ...extra }, consoleKeys.privateKey);
+    const sub = (j) => { const ev = []; server.subscribe(j.token, { send: (e, d) => ev.push([e, JSON.stringify(d)]), end: () => {}, onClose: () => {} }); return ev; };
+    const hostEv = sub(server.join(ticket('host', { watch: 1 })));
+    const snap = JSON.parse(hostEv.find((x) => x[0] === 'snapshot')[1]);
+    assert.deepStrictEqual(snap.watchList.map((w) => w.nickname), ['N-host'], '방장 첫 화면에 목록');
+    const g = server.join(ticket('g1', { watch: 2 }));
+    const gEv = sub(g);
+    const last = () => JSON.parse(hostEv.filter((x) => x[0] === 'watch-list').pop()[1]).list;
+    assert.deepStrictEqual(last().map((w) => [w.nickname, w.guest]), [['N-host', false], ['N-g1', true]]);
+    assert.ok(!JSON.parse(gEv.find((x) => x[0] === 'snapshot')[1]).watchList, '코드 관전 회원 첫 화면엔 목록 없음');
+    assert.ok(!gEv.some((x) => x[0] === 'watch-list'), '코드 관전 회원은 목록을 받지 않는다');
+    assert.ok(!players.some((p) => p.events.some((x) => x[0] === 'watch-list')), '앉은 회원은 목록을 받지 않는다');
+    assert.ok(!players.some((p) => p.events.some((x) => x[0] === 'watch' && JSON.stringify(x[1]).includes('N-g1'))), '공개 watch 에 코드 관전 회원 이름 없음');
+    server.command(g.token, { type: 'leave' });
+    assert.deepStrictEqual(last().map((w) => w.nickname), ['N-host'], '나가면 목록에서 빠진다');
 });
 
 /**
@@ -1416,6 +1488,80 @@ test('[BOMB_POT_0_10_31] 붐팟 투표 — 5분 전에 열리고, 시간이 끝�
     assert.strictEqual(recs.length, 4);
     assert.ok(recs.every((e) => e.record.bomb === 20 && Object.values(e.record.antes).every((a) => a === 20)), '앤티 10BB(BB 2)');
     assert.ok(recs.every((e) => { const i = e.record.log.findIndex((x) => x.k === 'board' || x.k === 'runout'); return i === 0 || e.record.log.length === 0 || e.record.log[0].k === 'leave' || i <= e.record.log.findIndex((x) => x.k === 'act' || x.k === 'host'); }), '프리플랍 액션 없음');
+});
+
+test('[BOMB_OUT_0_10_74] 붐팟 — 반대한 회원은 붐팟 판 동안 자리 비움(돌아오기 안 됨), 한 바퀴 = 반대 안 한 인원, 게임 시간이 끝나면 풀린다', () => {
+    const env = setupManual(4, { sessionMin: 10 });
+    const { server, clock, players } = env;
+    const room = server.rooms.get('r1');
+    for (const p of players) ready(env, p);
+    clock.advance(3500);
+    const st = lastOf(players[0], 'session');
+    const play = () => {
+        for (let g = 0; g < 60 && room.hand; g++) {
+            const h = room.hand; if (h.toAct === null) { clock.advance(200); continue; }
+            const p = players.find((x) => x.seat === h.toAct); const t = lastTurn(p);
+            const action = t.toCall > 0 ? 'FOLD' : 'CHECK';
+            server.command(p.token, { type: 'act', q: t.q, action, amount: 0, sig: C.sign(p.sig.privateKey, C.msgAction(t.handId, t.q, action, 0)) });
+        }
+    };
+    while (clock.now() < st.endsAt - 5 * 60000 + 1000) { play(); waitHand(clock, () => room); }
+    server.command(players[0].token, { type: 'bombvote', v: 'yes' });
+    server.command(players[1].token, { type: 'bombvote', v: 'yes' });
+    server.command(players[2].token, { type: 'bombvote', v: 'no' });   // players[3] 기권
+    while (!players[0].events.some((x) => x[0] === 'session' && x[1].event === 'time-up')) { play(); waitHand(clock, () => room); }
+    const tu = players[0].events.filter((x) => x[0] === 'session').map((x) => x[1]).find((x) => x.event === 'time-up');
+    assert.strictEqual(tu.bomb, true);
+    assert.strictEqual(tu.finalTotal, 3, '반대 1명을 뺀 3명이 한 바퀴');
+    const noSeat = players[2].seat;
+    let bombHands = 0, sawOut = false;
+    for (let i = 0; i < 12 && !players[0].events.some((x) => x[0] === 'session' && x[1].event === 'ended'); i++) {
+        if (!room.hand) waitHand(clock, () => room);
+        if (room.hand && room.hand.bomb) {
+            bombHands += 1;
+            assert.ok(!room.hand.seats.includes(noSeat), '반대한 자리는 붐팟 판에 없다');
+            const s2 = room.seats[noSeat];
+            assert.ok(s2.sitout && s2.bombOut && !s2.awayTimer, '자리 비움(10분 나가기 타이머 없음)');
+            assert.ok(server.snapshot(room, s2).seats.find((x) => x && x.seat === noSeat).bombOut, '공개 좌석에 bombOut');
+            assert.throws(() => server.command(players[2].token, { type: 'back' }), /bomb pot/, '붐팟 동안 돌아오기 안 됨');
+            sawOut = true;
+        }
+        play(); waitHand(clock, () => room);
+    }
+    assert.ok(sawOut);
+    assert.strictEqual(bombHands, 3);
+    assert.ok(players[0].events.some((x) => x[0] === 'session' && x[1].event === 'ended'));
+    const s2 = room.seats[noSeat];
+    assert.ok(s2 && !s2.sitout && !s2.bombOut, '게임 시간이 끝나면 풀린다');
+});
+
+test('[TIMEOUT_CHECK_0_10_74] 시간 초과 — 체크할 수 있으면 체크(폴드 아님), 낼 돈이 있으면 폴드', () => {
+    const env = setup(3);
+    const { server, clock, players } = env;
+    const room = server.rooms.get('r1');
+    waitHand(clock, () => room);
+    const h = room.hand;
+    // 프리플랍: 다른 두 사람이 콜/체크로 넘기고, BB 차례에서 시간이 다 되면 체크
+    for (let g = 0; g < 10 && room.hand === h && h.stage === 'preflop'; g++) {
+        const p = players.find((x) => x.seat === h.toAct); const t = lastTurn(p);
+        if (p.seat === h.bb && t.toCall === 0) break;
+        const action = t.toCall > 0 ? 'CALL' : 'CHECK';
+        server.command(p.token, { type: 'act', q: t.q, action, amount: 0, sig: C.sign(p.sig.privateKey, C.msgAction(t.handId, t.q, action, 0)) });
+    }
+    assert.strictEqual(h.toAct, h.bb);
+    const bbP = players.find((x) => x.seat === h.bb);
+    clock.advance(room.rules.turnSec * 1000 + 50);
+    const a = bbP.events.filter((x) => x[0] === 'action').map((x) => x[1]).filter((x) => x.seat === h.bb).pop();
+    assert.strictEqual(a.action, 'CHECK', '낼 돈이 없으면 시간 초과는 체크');
+    assert.strictEqual(room.seats[h.bb].timeouts, 1, '시간 초과로는 센다');
+    // 플랍: 첫 사람이 베팅하면 다음 사람 시간 초과는 폴드
+    for (let g = 0; g < 20 && room.hand === h && h.stage === 'preflop'; g++) clock.advance(200);
+    const p1 = players.find((x) => x.seat === h.toAct); const t1 = lastTurn(p1);
+    server.command(p1.token, { type: 'act', q: t1.q, action: 'BET', amount: t1.minRaise, sig: C.sign(p1.sig.privateKey, C.msgAction(t1.handId, t1.q, 'BET', t1.minRaise)) });
+    const nx = h.toAct;
+    clock.advance(room.rules.turnSec * 1000 + 50);
+    const b = players[0].events.filter((x) => x[0] === 'action').map((x) => x[1]).filter((x) => x.seat === nx).pop();
+    assert.strictEqual(b.action, 'FOLD', '낼 돈이 있으면 시간 초과는 폴드');
 });
 
 test('[BOMB_POT_0_10_31] 붐팟 투표 — 찬성이 반대보다 많지 않으면(같아도) 보통 마지막 3판', () => {

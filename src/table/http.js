@@ -156,6 +156,14 @@ function tableRoutes(tables) {
             }, () => json(res, 400, { ok: false, error: 'bad json' }));
             return true;
         }
+        if (req.method === 'POST' && p === '/table/stakes') {   // [ROOM_STAKES_0_10_79] 방장 「판돈 바꾸기」 — 대기실에서만(콘솔 서명)
+            readJson(req).then((m) => {
+                if (!tables) return json(res, 503, { ok: false, code: 'off', error: 'table server is not enabled on this engine' });
+                if (!KICK_LIMIT.take()) return json(res, 429, { ok: false, code: 'rate', error: 'too many requests' });
+                try { return json(res, 200, { ok: true, ...tables.setStakes(m && m.order) }); } catch (e) { return json(res, 400, { ok: false, code: e.code || 'error', error: e.message }); }
+            }, () => json(res, 400, { ok: false, error: 'bad json' }));
+            return true;
+        }
         if (req.method === 'POST' && p === '/table/stop-next') {   // [STOP_NEXT_0_10_69] 방장 「다음 판 뒤 게임 종료 · 모두 대기」(콘솔 서명)
             readJson(req).then((m) => {
                 if (!tables) return json(res, 503, { ok: false, code: 'off', error: 'table server is not enabled on this engine' });

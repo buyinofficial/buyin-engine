@@ -350,6 +350,8 @@ function cardEl(code, opts = {}) {
 }
 const codeOf = (x) => (typeof x === 'string' ? x : x && x.c) || null;
 /** 앞뒤가 있는 카드 — cls(in-pc·in-m·river·fast·deal) 연출을 key 시각부터 이어서 돈다. 다 돈 뒤엔 앞면만 */
+/** [FAST_HOLE_0_10_86] 내 홀카드 뒤집기 — 시간(초)·뒷면 구간(53%)·카드 사이 간격. table.css .flip.deal 의 시간과 같이 고친다 */
+const HOLE_FLIP_S = 0.5, HOLE_BACK_MS = Math.round(HOLE_FLIP_S * 530), HOLE_STAGGER_MS = 70;
 function flipEl(code, opts, key, cls, delaySec, durSec) {
     if (!cls || animAge(key) - delaySec > durSec + 0.2) return cardEl(code, opts);
     const f = el('div', 'flip ' + cls);
@@ -677,9 +679,21 @@ function listen() {
         if (fresh && d.seat === mySeat()) {
             stopTurnSfx(); if (S.turnAlert) startTurnSfx();   // [SFX_ORIG_0_10_9] 내 차례 동안 반복 · [SETTINGS2_0_10_23] 끌 수 있다
             buzz(VIB_TURN);   // [SETTINGS2_0_10_23] 내 차례 진동(안드로이드) · [VIB_STRONG_0_10_28] 더 길게
+            S.turnAt = Date.now();   // [ACT_GUARD_0_10_74]
+            const pc = S.preCall;
+            if (pc) S.preCall = null;
             if (S.preAct && S.hand && S.preAct === S.hand.handId) {   // 예약해 둔 체크/폴드 — 체크할 수 있으면 체크, 아니면 폴드
-                S.preAct = '';
+                // [AUTO_FOLD_KEEP_0_10_84] 낼 돈이 없어 체크한 뒤에도 예약은 이 판 끝까지 — 다음 라운드에 벳이 나오면 폴드.
+                //   종전엔 체크하면서 예약이 지워져 「자동폴드가 될 때도 있고 안 될 때도 있다」(운영 피드백 11-30). 폴드하면 아래 action 에서 지운다
                 const auto = d.toCall > 0 ? 'FOLD' : 'CHECK';
+                setTimeout(() => act(auto), 150);
+            } else if (pc && pc.kind === 'checkfold' && S.hand && pc.handId === d.handId && pc.stage === S.hand.stage) {
+                // [CHECK_FOLD_0_10_80] 자동체크/폴드 — 상대가 모두 체크했으면(낼 돈 없음) 체크, 누가 벳·레이즈했으면 폴드
+                setTimeout(() => act(d.toCall > 0 ? 'FOLD' : 'CHECK'), 150);
+            } else if (pc && S.hand && pc.handId === d.handId && pc.stage === S.hand.stage && pc.cb === d.currentBet) {
+                // [AUTO_CALL_0_10_74] 예약한 그 금액 그대로면 자동 콜(낼 돈이 없으면 체크). 그사이 누가 더 올렸으면 위에서 이미 풀렸다
+                const me = S.hand.seats.find((x) => x.seat === mySeat());
+                const auto = d.toCall > 0 ? (me && d.toCall >= me.stack ? 'ALL_IN' : 'CALL') : 'CHECK';
                 setTimeout(() => act(auto), 150);
             } else myTurnCue();
         }
@@ -692,7 +706,11 @@ function listen() {
         markBoard(d.handId, S.hand.board.length, d.cards.length, false);
         gatherBets();   // [CHIP_FLY_0_10_9] 걷기 전에 칩이 팟으로 들어가는 연출
         if (S.bombVfxEnd) S.bombVfxEnd();   // [BOMB_VFX_FLOP_0_10_42] 느린 기기에서 영상이 아직이면 플랍 앞에서 걷는다(보드를 가리지 않게)
-        S.hand.board.push(...d.cards); S.hand.stage = d.stage; clearBets(); play('board');   // [SFX_BOARD_WIN_2026_11_13] 플랍·턴·리버 — 나눠 주는 소리(card)와 따로
+        // [AUTO_CALL_0_10_74] 새 라운드 — 자동 콜 예약은 그 라운드 금액에만.
+        // [CHECK_FOLD_KEEP_0_10_84] 자동체크/폴드는 금액에 묶이지 않는다 — 내 차례를 마친 뒤 걸어 두었으면 새 라운드의 내 다음 결정에 쓴다
+        //   (종전엔 카드가 깔리는 순간 말없이 풀려, 플랍에서 벳이 나와도 폴드되지 않았다)
+        if (S.preCall && S.preCall.kind === 'checkfold' && S.preCall.handId === d.handId) S.preCall.stage = d.stage; else S.preCall = null;
+        S.hand.board.push(...d.cards); S.hand.stage = d.stage; S.hand.currentBet = 0; clearBets(); play('board');   // [CHECK_FOLD_0_10_80] 새 라운드는 베팅 0 — 종전엔 지난 라운드 금액이 남아 플랍부터 예약 버튼이 「자동콜 2,000」·체크 흐림으로 나왔다   // [SFX_BOARD_WIN_2026_11_13] 플랍·턴·리버 — 나눠 주는 소리(card)와 따로
         if (S.tipGift && d.stage === 'river') endTipPick();   // [TIP_TURN_0_10_11] 리버에서 닫는다
         render();
     });
@@ -735,7 +753,8 @@ function listen() {
         S.gateShowAt = 0; render();
     });
     on('moved', (d) => { if (S.me && Number.isInteger(d.seat)) S.me.seat = d.seat; });
-    on('watch', (d) => { S.watchInfo = d || null; renderWatch(); });   // [WATCH_0_10_20] 지금 관전 중인 방장
+    on('watch', (d) => { S.watchInfo = d || null; renderWatch(); });
+    on('watch-list', (d) => { S.watchList = (d && d.list) || []; renderWatch(); });   // [WATCH_LIST_0_10_78] 방장 관전 화면만 받는다 — 누가 관전 중인지   // [WATCH_0_10_20] 지금 관전 중인 방장
     on('timebank', (d) => {
         if (d.seat === mySeat() && S.me) { S.me.timeBank = d.left; if (S.turn) S.tbUsed = S.turn.handId + ':' + S.turn.q; }
         floatTag(d.seat, '+' + Math.round(d.addedMs / 1000) + 's');
@@ -749,6 +768,13 @@ function listen() {
         sendEntropy(d.seedCommit);
     });
     on('bombnext', (d) => { notice(d && d.left > 1 ? tn('bpTestN', d.left) : t('bpTest'), 4500, 'bomb'); bombVfxPrepare(); });
+    on('stakes', (d) => {   // [ROOM_STAKES_0_10_79] 방장이 대기실에서 판돈을 바꿨다 — 칩·자리 그대로, 다음 판부터 새 블라인드
+        if (!d || !S.room) return;
+        S.room = { ...S.room, sb: d.sb, bb: d.bb, rake: { ...(S.room.rake || {}), ...(d.cap > 0 ? { cap: d.cap } : { cap: 0 }) }, ...(d.unit > 0 ? { unit: d.unit } : {}) };
+        if (S.me && d.unit > 0) S.me.unit = d.unit;
+        notice(t('stakesChanged').replace('{sb}', dmCur(d.sb)).replace('{bb}', dmCur(d.bb)), 7000);
+        render();
+    });
     on('stopnext', (d) => { notice(t(d && d.done ? 'stopDone' : d && d.set ? 'stopSet' : 'stopOff'), 4500); });   // [STOP_NEXT_0_10_69]   // [BOMB_TEST_0_10_31] 방장 시험 — 다음 판 붐팟 1회
     on('topup', (d) => {   // [TOPUP_0_10_30] 게임 중 추가 바이인 — 받음(pending, 판이 끝나면) / 칩에 들어감
         if (d.seat === mySeat()) toast(d.pending ? t('tuPending') : t('tuDone'), 3500);
@@ -762,7 +788,8 @@ function listen() {
     on('runout', onRunout);
     on('result', onResult);
     on('aborted', () => { S.hand = null; S.turn = null; S.sd = null; flushSeats(); render(); });
-    on('settled', (d) => { sessionStorage.removeItem('buyin.token'); forgetSeat(S.seatRoom, { cash: d.cashOut }); es.close(); gate(`${t(d.reason === 'away' ? 'awayLeft' : d.reason === 'kicked' ? 'kickedOut' : 'settled')} ${dmCur(d.cashOut)}`, true); });   // [AWAY_0_10_16] 자리 비움 10분   // [RESUME_0_10_11] 다시 열려도 「정산 끝」
+    on('settled', (d) => { sessionStorage.removeItem('buyin.token'); forgetSeat(S.seatRoom, { cash: d.cashOut }); es.close(); gate(`${t(d.reason === 'away' ? 'awayLeft' : d.reason === 'kicked' ? 'kickedOut' : 'settled')} ${dmCur(d.cashOut)}`, true);
+        setTimeout(goLobby, 2500); });   // [EXIT_LOBBY_0_10_85] 정산이 끝나면 금액을 잠깐 보여 주고 로비 첫 화면으로(바이인 신청 화면으로 돌아가지 않는다)   // [AWAY_0_10_16] 자리 비움 10분   // [RESUME_0_10_11] 다시 열려도 「정산 끝」
     on('error', (d) => { if (d && d.code === 'auth') { sessionStorage.removeItem('buyin.token'); es.close(); gate(t('noTicket')); } else if (d && d.error) toast(d.error); });
     es.onopen = () => { S.retry = 0; S.offline = 0; paintNet(); };   // [NET_LEAVE_0_10_9] 다시 붙으면 연결 표시를 걷는다
 }
@@ -777,6 +804,7 @@ async function onSnapshot(d) {
     S.turn = d.turn; S.reveal = (d.hand && d.hand.reveal) || {};
     S.watch = !!d.me.watch;   // [WATCH_0_10_20]
     S.watchInfo = d.watch || null;
+    S.watchList = d.watchList || null;   // [WATCH_LIST_0_10_78]
     S.guest = !!d.me.guest;   // [GUEST_WATCH_0_10_27] 방 코드 관전 회원 — 보기만(방장 기능·채팅 입력 없음)
     document.body.classList.toggle('guest', S.guest);
     if (S.guest) forgetSeat(S.seatRoom);   // 자리가 아니다 — 다시 열 때 자리로 되돌아가려 하지 않게
@@ -859,7 +887,7 @@ function onHand(h) {
     S.hand.start = Object.fromEntries(h.seats.map((p) => [p.seat, (Number(p.stack) || 0) + (Number(p.bet) || 0)]));
     S.winPots = null;
     S.turn = null; S.reveal = {}; S.bubbles = {}; S.winners = null; S.hole = null; S.holeOk = null;
-    S.raising = null; S.preAct = ''; S.rabbit = null; endTipPick();
+    S.raising = null; S.preAct = ''; S.preCall = null; S.rabbit = null; endTipPick();
     S.anim = {};   // 지난 판 연출 시각은 버린다
     if ((h.dark || []).includes(mySeat())) { S.darkHand = h.handId; S.darkNext = false; paintDark(); }
     if (S.live && (h.dark || []).length) setTimeout(() => { for (const st of h.dark) darkBurst(st); }, 120);   // [ITD_ORIG_0_10_9] 판 시작 입장 연출
@@ -916,7 +944,8 @@ async function openHole(d) {
         const hk = `h:${d.handId}`;
         // [HERO_DEAL_FLIP_0_10_10] 뒷면으로 받고 뒤집기 — PC·모바일 모두(종전 모바일은 처음부터 앞면). 'deal' 은 0.71초 중 앞 0.38초가 뒷면이라
         //   뒤집기가 두 장 도착 뒤(heroFlipAt)에 시작되게 그만큼 당겨 둔다
-        if (!(hk in S.anim)) S.anim[hk] = S.live ? Math.max(Date.now() + 250, (S.heroFlipAt && S.heroFlipAt > Date.now() - 5000 ? S.heroFlipAt : 0)) - 380 : 0;
+        // [FAST_HOLE_0_10_86] 더 빨리 연다 — 뒤집기 0.71 → 0.5초(앞 0.265초가 뒷면), 도착 뒤 기다림 0.25 → 0.06초(heroFlipAt), 받자마자 0.12초
+        if (!(hk in S.anim)) S.anim[hk] = S.live ? Math.max(Date.now() + 120, (S.heroFlipAt && S.heroFlipAt > Date.now() - 5000 ? S.heroFlipAt : 0)) - HOLE_BACK_MS : 0;
         V.saveHole(d.handId, cards);   // 판이 끝난 뒤 '내 판 기록 검증하기'가 기록과 맞춰 본다
     } catch (e) { S.holeOk = false; console.error('hole', e); }
     render();
@@ -931,12 +960,15 @@ function onAction(d) {
     if (p) { p.stack = d.stack; p.bet = d.bet; p.act = d.action; if (d.action === 'FOLD') p.folded = true; if (d.action === 'ALL_IN' || d.stack <= 0) p.allIn = true; }   // [BET_PANEL_0_10_64] act = 이번 라운드 마지막 행동
     if (S.seats[d.seat]) S.seats[d.seat].stack = d.stack;
     S.hand.pot = d.pot; S.hand.currentBet = d.currentBet;
+    // [AUTO_CALL_0_10_74] 자동 콜을 걸어 둔 뒤 누가 레이즈(리레이즈)하면 금액이 바뀌었으니 예약을 푼다
+    // [CHECK_FOLD_0_10_80] 체크/폴드는 벳이 나와도 풀지 않는다(내 차례에 폴드로)
+    if (S.preCall && S.preCall.kind !== 'checkfold' && d.seat !== mySeat() && S.preCall.cb !== d.currentBet) { const k = S.preCall.kind; S.preCall = null; toast(t(k === 'check' ? 'acCancelChk' : 'acCancel'), 2200); }
     // [ACT_FAST_0_10_10] 누를 때 미리 띄운 내 말풍선이면 시각을 그대로(등장 연출이 두 번 돌지 않게) — 금액만 붙는다
     const ob = S.bubbles[d.seat];
     S.bubbles[d.seat] = { a: d.action, amt: d.amount, at: ob && ob.optimistic && d.seat === mySeat() ? ob.at : Date.now() };
     if (S.raising && S.raising.seat === d.seat) S.raising = null;
     if (S.turn && S.turn.seat === d.seat) S.turn = null;
-    if (d.seat === mySeat()) { hideActions(); stopTurnSfx(); if (d.action === 'FOLD' || d.action === 'ALL_IN') S.preAct = ''; }
+    if (d.seat === mySeat()) { hideActions(); stopTurnSfx(); S.preCall = null; if (d.action === 'FOLD' || d.action === 'ALL_IN') S.preAct = ''; }
     // [SFX_ORIG_0_10_9] 내가 이미 누를 때 소리를 낸 액션이면(엔진 메아리) 건너뛴다. 시간 초과 자동 폴드·예약 체크 등은 그대로 소리
     const hs = d.seat === mySeat() && S.heroSfx;
     if (hs && hs.cls === sfxCls(d.action) && Date.now() - hs.at < 5000) S.heroSfx = null;
@@ -1044,7 +1076,9 @@ function onResult(d) {
         // [FX_SMALL_0_10_9] 원본 WinEffect — 내가 폴드승(경합 없이)으로 이기면 1.5초 뒤 꽃가루
         if (d.type !== 'showdown' && win[mySeat()] > 0) setTimeout(() => { if (S.hand && S.hand.handId === hid) confetti(); }, 1500);
         // [SHOW_CARDS_0_10_9] 폴드승이면 다음 판 전까지 「왼쪽 / 둘 다 / 오른쪽」으로 내 카드를 보여 줄 수 있다(인 더 다크 판은 제외)
-        if (d.type !== 'showdown' && win[mySeat()] > 0 && S.darkHand !== hid) S.canShow = hid;   // [SFX_BOARD_WIN_2026_11_13] 승자 연출 — 종전엔 내가 이겼을 때만 났다
+        // [SHOW_LOSER_0_10_72] 진 사람(폴드)도 — 카드를 받았고 결과로 아직 안 열린 내 카드면 보여 줄 수 있다(엔진 room.showable 과 같은 규칙)
+        { const me = mySeat(), dealt = me >= 0 && S.hand && S.hand.seats && S.hand.seats.some((p) => p.seat === me), opened = d.holes && d.holes[me];
+          if (dealt && !opened && S.hole && S.holeHandId === hid && S.darkHand !== hid) S.canShow = hid; }   // [SFX_BOARD_WIN_2026_11_13] 승자 연출 — 종전엔 내가 이겼을 때만 났다
         render();
         // 래빗을 열었으면 다음 판이 올 때까지 보드를 남긴다(예전 화면)
         const clear = () => {
@@ -1512,7 +1546,24 @@ function renderWatch() {
         const n = (Number(w.n) || 0) + (Number(w.guests) || 0);
         pill.hidden = !(n > 0);
         if (n > 0) { $('.wp-t', pill).textContent = tn('watchCount', n); pill.title = tn('watchCount', n); }
-        const nm = $('.wp-names', pill); if (nm) nm.hidden = true;
+        // [WATCH_LIST_0_10_78] 방장(관전 화면)만 — 알약을 누르면 관전 중인 사람 이름 목록. 회원·코드 관전 화면은 숫자만
+        const nm = $('.wp-names', pill);
+        const list = S.watch && !S.guest && Array.isArray(S.watchList) ? S.watchList : null;
+        pill.classList.toggle('host-list', !!list && n > 0);
+        if (nm) {
+            if (list && n > 0) {
+                const ago = (ms) => { const m = Math.floor((Date.now() - ms) / 60000); return ms > 0 ? (m < 1 ? t('wlNow') : tn('wlAgo', m)) : ''; };
+                const rows = list.slice().sort((a, b) => (a.guest - b.guest) || (a.since - b.since))
+                    .map((w) => `<li><b>${esc(w.nickname || '?')}</b><em class="${w.guest ? 'g' : 'h'}">${esc(t(w.guest ? 'wlGuest' : 'wlHost'))}</em><small>${esc(ago(w.since))}</small></li>`).join('');
+                nm.innerHTML = `<div class="wl-t">${esc(t('wlTitle'))}</div><ul>${rows}</ul>`;
+                nm.hidden = false;
+            } else { nm.hidden = true; pill.classList.remove('open'); }
+        }
+        if (!pill.dataset.wl) {
+            pill.dataset.wl = '1';
+            pill.addEventListener('click', (e) => { if (!pill.classList.contains('host-list')) return; e.stopPropagation(); pill.classList.toggle('open'); if (pill.classList.contains('open')) renderWatch(); });
+            document.addEventListener('click', (e) => { if (!pill.contains(e.target)) pill.classList.remove('open'); });
+        }
     }
 }
 
@@ -1523,6 +1574,10 @@ function renderAway() {
     const on = !!(me && me.sitout && !me.leaving);
     bar.hidden = !on;
     if (!on) return;
+    // [BOMB_OUT_0_10_74] 붐팟 반대로 빠진 동안 — 남은 시간·「돌아왔어요」 대신 안내만(게임 시간이 끝나면 저절로 풀린다)
+    bar.classList.toggle('bomb-out', !!me.bombOut);
+    $('.aw-back', bar).hidden = !!me.bombOut;
+    if (me.bombOut) { $('.aw-sub', bar).textContent = t('bombOutSub'); return; }
     const left = Math.max(0, (me.awayUntil || 0) - (Date.now() + (S.skew || 0)));
     const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
     $('.aw-sub', bar).textContent = t('awaySub').replace('{m}', `${mm}:${String(ss).padStart(2, '0')}`);
@@ -1803,10 +1858,12 @@ function renderSeats() {
         const node = el('div', 'seat' + (hero ? ' hero' : '') + (inHand && inHand.folded ? ' folded' : '') + (s.sitout ? ' sitout' : '') + (s.busted && s.rebuy !== 'done' ? ' busted' : '')
             + (S.winners && S.winners.seats[seat] ? ' winner-glow' : ''));
         // [M_READ_0_10_27] 모바일 — 이번 판에 살아 있는 자리 / 폴드(0.4초에 걸쳐 어두워짐, 판당 한 번)
-        if (S.layout === 'mobile' && inHand) {
-            if (!inHand.folded) node.classList.add('live');
+        if (inHand) {
+            if (!inHand.folded) { if (S.layout === 'mobile') node.classList.add('live'); }
             else node.style.setProperty('--fd', animDelay(`fold:${h.handId}:${seat}`));
         }
+        // [FOLD_HIDE_0_10_81] 폴드한 다른 자리는 프로필을 숨긴다(남은 사람이 한눈에) — 판이 끝난 뒤 카드를 보여 주면 다시 보인다
+        if (!hero && inHand && inHand.folded && S.reveal[seat] && S.reveal[seat].some(Boolean)) node.classList.add('fd-shown');
         node.dataset.seat = seat;
         node.style.left = a.x + 'px';
         node.style.top = a.y + 'px';
@@ -1949,6 +2006,7 @@ function avatarEl(s, size, seat, ring = true, cover = 0, padB = cover) {
         }   // [HERO_RING_M_0_10_11] 모바일 영웅도   // [TURN_RING_0_10_9] 다른 자리 — 가운데 남은 초(원본)
     }
     if (isAllIn(seat)) av.appendChild(fireCore(seat));
+    if (s && seat !== mySeat() && s.nickname && noteOf(s.nickname)) { const nd = el('i', 'memo-dot', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l11-11-4-4L4 16z"/></svg>'); nd.dataset.testid = 'memo-dot-' + seat; av.appendChild(nd); }   // [PLAYER_NOTE_0_10_74] 메모가 있는 상대
     // [FOLD_AVATAR_0_10_25] 모바일 폴드 — 말풍선 대신 프로필 원 아래쪽에 「폴드」(운영 시안). 판이 끝날 때까지
     //   [BET_PANEL_0_10_64] PC·모바일 모두 위 seatPanel 의 「폴드」 띠로 바꿨다
     // [AWAY_AVATAR_0_10_25] 자리 비움은 말풍선 대신 프로필 원 안에(운영 요청 11-20) — 어둡게 덮고 시계 + 「자리 비움」
@@ -2147,11 +2205,14 @@ function fitActions() {
 }
 function nameboxEl(s, w, hgt, nmPx, stPx, avSize = 0) {
     const nb = el('div', 'namebox np');   // [BET_PANEL_0_10_64] np = 차콜 명패(윗줄 국기·닉네임, 아랫줄 보유머니)
+    nmPx = Math.round(nmPx * 1.3 * 10) / 10;   // [NICK_130_0_10_80] 닉네임 30% 크게 — 모든 자리·나, PC·모바일(운영 요청 11-29). 줄 높이도 같은 비율
     nb.style.width = w + 'px'; nb.style.height = hgt + 'px';
     // [M_READ_0_10_27] 모바일 — 금액을 크게(닉네임은 작게), 줄 간격은 촘촘히. 긴 금액은 상자 폭에 맞게만 줄인다
     const mob = S.layout === 'mobile';
     // [FOLD_PLATE_0_10_66] 「보유」 글자는 뺐다(운영 요청 11-27) — 아랫줄은 금액만 가운데. 엔진이 폴드로 알린 자리(자리 비움 제외)는 금액 대신 회색 「폴드」
     const hp = S.hand && S.hand.seats ? S.hand.seats.find((x) => x.seat === s.seat) : null;
+    // [HERO_FOLD_STACK_0_10_72] 모바일 내 자리는 폴드해도 「폴드」 대신 보유금 그대로(운영 요청 11-28) — PC·다른 자리는 종전처럼 「폴드」
+    // [FOLD_STACK_ALL_0_10_74] 폴드해도 모든 자리(나·상대, PC·모바일) 보유금을 보인다(운영 요청 11-28) — 폴드는 프로필 원의 「폴드」 띠·어둡게로 알 수 있다
     const folded = !!(hp && hp.folded) && !(s.sitout && !s.leaving);
     const amt = dm(s.stack);
     if (mob) stPx = Math.min(stPx, (w - 6) / textEm(amt));   // 종전(0.10.63) 크기 규칙 그대로 — 모바일만 긴 금액을 상자 폭에 맞춘다
@@ -2162,7 +2223,7 @@ function nameboxEl(s, w, hgt, nmPx, stPx, avSize = 0) {
     // [NP_FLAG_BG_0_10_70] 국기(접속 IP 나라)는 명패 배경으로 다시(운영 요청 11-28) — 그림이 원래 명패 배경용(왼쪽 어둡고 오른쪽 국기)이라 명패 전체에 깔고 글자 쪽은 어둡게 덮는다
     const fl = flagCss(s);
     nb.innerHTML = (fl ? `<i class="flag npbg" data-testid="np-flag-${s.seat}"${fl}></i>` : '') + `<div class="info"><span class="nm" style="font-size:${nmPx}px;line-height:${mob ? (nmPx * 1.2).toFixed(1) : Math.round(nmPx * 1.33)}px"><span class="nmt">${esc(s.nickname)}</span></span>`
-        + `<span class="str" style="font-size:${stPx.toFixed(1)}px;line-height:${mob ? (stPx * 1.12).toFixed(1) : Math.round(stPx * 1.4)}px">${folded ? `<span class="st fd" data-testid="np-fold-${s.seat}">${esc(t('fold'))}</span>` : `<span class="st">${amt}</span>`}</span></div>`;
+        + `<span class="str" style="font-size:${stPx.toFixed(1)}px;line-height:${mob ? (stPx * 1.12).toFixed(1) : Math.round(stPx * 1.4)}px">${folded ? `<span class="st fd-amt" data-testid="np-fold-${s.seat}">${amt}</span>` : `<span class="st">${amt}</span>`}</span></div>`;
     // [REBUY_2026_11_11] 칩 0 = 「올인」 딱지
     // [BUYIN_UNITS_0_10_4] 그 밖에는 이 자리 총 바이인 개수(「총 3바이인」) — 재바이인 직후 한 번 초록으로 반짝
     const fresh = rbDoneFresh(s);
@@ -2197,6 +2258,7 @@ function blindTag(seat) {
     return null;
 }
 
+const SD_BIG_W = 128, SD_BIG_CW = 72;   // [SD_BIG_PC_0_10_83] table.css 와 같은 값
 function otherSeat(node, s, a, inHand) {
     const seat = s.seat;
     const [dx, dy] = S.layout === 'pc' ? (PC_ROLE_ADJ[a.role] || PC_ROLE_ADJ_DEFAULT) : [0, 0];
@@ -2214,7 +2276,11 @@ function otherSeat(node, s, a, inHand) {
         const flip = rightSide(a), C = ox + 81;
         // flip: 앞면(공개)은 오른쪽 끝을 거울 자리에(translateX(-100%) — 글자가 뒤집히면 안 된다), 뒷면은 묶음을 통째로 거울(scaleX(-1)) — 왼쪽 자리와 똑같은 모양
         const place = (left, back) => { if (flip) { m.classList.add(back ? 'flipb' : 'flip'); m.style.left = (2 * C - left) + 'px'; } else m.style.left = left + 'px'; };
-        if (shown) { m.className = 'mini shown' + (flip ? ' flip' : ''); sdCards(m, seat, shown); place(ox + 107); m.style.top = (oy + 48) + 'px'; }
+        // [SD_BIG_PC_0_10_83] 쇼다운 공개 카드 — 모바일(.avc.shown)과 같은 비율로 프로필 원 위에 크게: 카드 72×103, 묶음 폭 128(이름 상자 폭), 아래 9px 는 이름 상자에 가려진다
+        if (shown) { m.className = 'mini shown big' + (flip ? ' flip' : ''); sdCards(m, seat, shown);
+            m.style.animationDelay = animDelay(`sdb:${S.hand ? S.hand.handId : ''}:${seat}`);   // [SD_BIG_STEADY_0_10_84] 화면을 다시 그릴 때마다 avc-grow 가 처음(0.5배)부터 다시 돌아 카드가 커졌다 작아졌다 했다 — 모바일 .avc.shown 처럼 처음 본 시각에서 이어서
+            if (shown.length > 2) m.style.setProperty('--om-gap', (((SD_BIG_W - SD_BIG_CW) / (shown.length - 1)) - SD_BIG_CW).toFixed(1) + 'px');
+            place(C - SD_BIG_W / 2); m.style.top = (oy + 12) + 'px'; }
         else if (!inHand.folded) { const n = holeN(); if (n > 2) m.classList.add('om', 'om' + n); for (let k = 0; k < n; k++) { const w = el('div', 'mc'); w.appendChild(cardEl(null)); dealIn(w, seat, k); m.appendChild(w); } place(ox + 98, true); m.style.top = (oy + 76) + 'px'; }
         if (m.children.length) node.appendChild(m);
     }
@@ -2252,10 +2318,10 @@ function heroSeat(node, s, a, inHand) {
             if (!inHand.folded && !inDark() && S.holeHandId === S.hand.handId) sortButton(wrap, (28 + 120 + 70 + OM_PC_W[cards.length] / 2 + 8) / sc, (-157 + 80 + 4) / sc, false);   // [OM_SORT_0_10_23] 카드 오른쪽 위
         }
         wrap.appendChild(hole);
-        const rank = !S.winners && !inHand.folded && !inDark() && heroFaceUp() ? (handNameFor(cards, shownBoard(), isOmaha()) || null) : null;   // [OMAHA_0_10_23]
-        madeHandSfx(rank);   // [SHOWDOWN_SEQ_0_10_4] 아직 안 깔린 런아웃 카드는 빼고
-        const mgd = madeGlow(hole, rank, cards);
-        if (rank) { const hr = el('div', 'handrank' + rankTier(rank) + (mgd ? ' made-hand-rank' : ''), esc(`${t('myHand')} · ${localHand(rank, getLang())}`)); /* [MADE_CARD_0_10_68] 「내 패 · 족보」 */ hr.style.animationDelay = animDelay(`hr:${S.hand.handId}:${rank}`); if (mgd) hr.style.setProperty('--mg-d', mgd); hr.style.left = ((28 + 120 + 70) / sc) + 'px'; hr.style.top = ((-157 + 80 + 142) / sc) + 'px'; hr.style.transform = `translateX(-50%) scale(${1 / sc})`; hr.style.transformOrigin = '50% 0'; wrap.appendChild(hr); }
+        const rank = !S.winners && !inDark() && heroFaceUp() ? (handNameFor(cards, shownBoard(), isOmaha()) || null) : null;   // [OMAHA_0_10_23] [FOLD_RANK_0_10_81] 폴드해도 턴·리버가 깔리면 내 족보는 보인다(소리·빛 없이 흐린 알약)
+        if (!inHand.folded) madeHandSfx(rank);   // [SHOWDOWN_SEQ_0_10_4] 아직 안 깔린 런아웃 카드는 빼고
+        const mgd = inHand.folded ? null : madeGlow(hole, rank, cards);
+        if (rank) { const hr = el('div', 'handrank' + rankTier(rank) + (mgd ? ' made-hand-rank' : '') + (inHand.folded ? ' fd' : ''), esc(`${t('myHand')} · ${localHand(rank, getLang())}`)); /* [MADE_CARD_0_10_68] 「내 패 · 족보」 */ hr.style.animationDelay = animDelay(`hr:${S.hand.handId}:${rank}`); if (mgd) hr.style.setProperty('--mg-d', mgd); hr.style.left = ((28 + 120 + 70) / sc) + 'px'; hr.style.top = ((-157 + 80 + 142) / sc) + 'px'; hr.style.transform = `translateX(-50%) scale(${1 / sc})`; hr.style.transformOrigin = '50% 0'; wrap.appendChild(hr); }
     }
     if (S.turn && S.turn.seat === seat) {
         const tm = el('div', 'timer');
@@ -2340,10 +2406,10 @@ function heroSeatMobile(node, s, a, inHand) {
         holeCards(hole, cards, inHand);
         showLift(hole, seat);
         node.appendChild(hole);
-        const rank = !S.winners && !inHand.folded && !inDark() && heroFaceUp() ? (handNameFor(cards, shownBoard(), isOmaha()) || null) : null;   // [OMAHA_0_10_23]
-        madeHandSfx(rank);
-        const mgd = madeGlow(hole, rank, cards);
-        if (rank) { const hr = el('div', 'handrank m' + rankTier(rank) + (mgd ? ' made-hand-rank' : ''), esc(`${t('myHand')} · ${localHand(rank, getLang())}`)); /* [MADE_CARD_0_10_68] */ hr.style.animationDelay = animDelay(`hr:${S.hand.handId}:${rank}`); if (mgd) hr.style.setProperty('--mg-d', mgd); hr.style.left = '208px'; hr.style.top = '642px'; node.appendChild(hr); }
+        const rank = !S.winners && !inDark() && heroFaceUp() ? (handNameFor(cards, shownBoard(), isOmaha()) || null) : null;   // [OMAHA_0_10_23] [FOLD_RANK_0_10_81] 폴드해도 턴·리버가 깔리면 내 족보는 보인다(소리·빛 없이 흐린 알약)
+        if (!inHand.folded) madeHandSfx(rank);
+        const mgd = inHand.folded ? null : madeGlow(hole, rank, cards);
+        if (rank) { const hr = el('div', 'handrank m' + rankTier(rank) + (mgd ? ' made-hand-rank' : '') + (inHand.folded ? ' fd' : ''), esc(`${t('myHand')} · ${localHand(rank, getLang())}`)); /* [MADE_CARD_0_10_68] */ hr.style.animationDelay = animDelay(`hr:${S.hand.handId}:${rank}`); if (mgd) hr.style.setProperty('--mg-d', mgd); hr.style.left = '208px'; hr.style.top = '642px'; node.appendChild(hr); }
     }
     // [HERO_TB_M_0_10_11] 타임 연장 칩 — 프로필 오른쪽 위, 칩을 눌러 쓴다
     timeBankButton(node, cx + 26, cy - 50, 'mc', true);   // [TB_ALWAYS_0_10_25] 늘 보이고 내 차례에만 켜진다
@@ -2373,12 +2439,12 @@ function dealerEl() {
 
 /**
  * [RANK_AFTER_FLIP_0_10_11] 족보 알약은 내 두 장이 앞면으로 뒤집힌 뒤에 — 종전엔 카드가 날아오기도 전에(뒷면일 때) 먼저 떴다.
- * 'deal' 뒤집기(0.71초)의 앞면은 67% 지점, 둘째 카드는 0.12초 늦다 → 시작 + 0.6초. 그 전이면 그때 다시 그린다
+ * 'deal' 뒤집기(HOLE_FLIP_S)의 앞면은 67% 지점, 둘째 카드는 HOLE_STAGGER_MS 늦다. 그 전이면 그때 다시 그린다 [FAST_HOLE_0_10_86]
  */
 function heroFaceUp() {
     const t0 = S.hand && S.anim[`h:${S.hand.handId}`];
     if (!t0) return true;
-    const at = t0 + 600;
+    const at = t0 + HOLE_STAGGER_MS + HOLE_FLIP_S * 670;
     if (Date.now() >= at) return true;
     renderAt(at);
     return false;
@@ -2449,8 +2515,8 @@ function holeCards(hole, cards, inHand) {
         } else {
             const opts = inHand.folded ? { dim: true } : winLook(c);
             const kk = key + ':' + idx;   // 카드마다 0.12초 차이로 뒤집는다(시각은 카드별 키로 기억)
-            if (S.anim[key] && !(kk in S.anim)) S.anim[kk] = S.anim[key] + idx * 120;
-            w.appendChild(S.anim[key] ? flipEl(c, opts, kk, 'deal', 0, 0.71) : cardEl(c, opts));
+            if (S.anim[key] && !(kk in S.anim)) S.anim[kk] = S.anim[key] + idx * HOLE_STAGGER_MS;
+            w.appendChild(S.anim[key] ? flipEl(c, opts, kk, 'deal', 0, HOLE_FLIP_S) : cardEl(c, opts));
         }
         hole.appendChild(w);
     });
@@ -2605,20 +2671,36 @@ function renderActions() {
         if (S.hand && meP && !meP.folded && !meP.allIn && !S.winners) {
             box.hidden = false; box.classList.add('pre');
             const f = $('.a-fold');
-            f.querySelector('.t').textContent = t('preCheckFold');
+            f.querySelector('.t').textContent = t('acFold');   // [AUTO3_0_10_77] 자동폴드(낼 돈이 없으면 체크 — 공짜로 버리지 않는다)
             let s2 = f.querySelector('.s'); if (!s2) { s2 = el('span', 's'); f.appendChild(s2); }
             const on = S.preAct === S.hand.handId;
             s2.textContent = on ? t('reserved') : '';
             f.classList.toggle('reserved', on);
-            $('.a-call .t').textContent = t('call'); $('.a-call .s').textContent = '';
-            $('.a-raise .t').textContent = t('raise'); $('.a-raise .s').textContent = '';
+            // [AUTO3_0_10_77] 세 자리 = 자동폴드 · 자동체크 · 자동콜(금액). 체크는 낼 돈이 없을 때만, 콜은 낼 돈이 있을 때만 누를 수 있다.
+            //   체크·콜 예약은 건 때의 판 금액(currentBet)에 묶인다 — 누가 베팅·레이즈하면 풀린다([AUTO_CALL_0_10_74])
+            const cb = Number(S.hand.currentBet) || 0, need = Math.max(0, Math.min(cb - (Number(meP.bet) || 0), meP.stack));
+            const pc = S.preCall && S.preCall.handId === S.hand.handId && S.preCall.stage === S.hand.stage && (S.preCall.cb === cb || S.preCall.kind === 'checkfold') ? S.preCall : null;
+            if (S.preCall && !pc) S.preCall = null;
+            const c = $('.a-call'), rz = $('.a-raise');
+            c.disabled = false; rz.disabled = false;
+            // [CHECK_FOLD_0_10_80] 가운데 = 자동체크/폴드 — 걸어 둔 뒤 상대가 체크하면 체크, 벳·레이즈하면 폴드(예약이 풀리지 않는다).
+            //   걸 때 이미 낼 돈이 있으면 그냥 폴드라 흐리게(자동폴드와 같다) — 걸어 둔 뒤 벳이 나온 경우는 켜진 채로 둔다
+            const cf = !!(pc && pc.kind === 'checkfold');
+            c.querySelector('.t').textContent = t('acCheckFold');
+            c.querySelector('.s').textContent = cf ? t('reserved') : '';
+            c.classList.toggle('reserved', cf);
+            c.classList.toggle('off', need > 0 && !cf);
+            rz.querySelector('.t').textContent = t('acCall');
+            rz.querySelector('.s').textContent = need > 0 ? (pc && pc.kind === 'call' ? t('reserved') + ' · ' : '') + actAmt(need) : '';
+            rz.classList.toggle('reserved', !!(pc && pc.kind === 'call'));
+            rz.classList.toggle('off', !(need > 0));
             $('.room-label').classList.add('hide');
             fitActions();
         } else { box.hidden = true; box.classList.remove('pre'); }
         return;
     }
     box.hidden = false; box.classList.remove('pre');
-    $('.a-fold').classList.remove('reserved');
+    for (const b of ['.a-fold', '.a-call', '.a-raise']) $(b).classList.remove('reserved', 'off');   // [AUTO3_0_10_77]
     $('.a-fold .t').textContent = t('fold'); const fs = $('.a-fold .s'); if (fs) fs.textContent = '';
     $('.room-label').classList.add('hide');
     const me = S.hand.seats.find((x) => x.seat === mySeat());
@@ -2656,7 +2738,7 @@ function renderActions() {
     // [PRESET_PCT_0_10_28] 프리셋 = 팟의 25·50·75·100% 네 개(운영 요청 11-26). 올인 프리셋은 없다 — 올인은 레이즈 바를 끝까지 올릴 때만(실수 방지).
     //   금액이 내 칩 전부 이상이면 그 버튼은 누를 수 없다(누르면 올인이 되므로). 모바일은 위가 큰 금액
     const pctVal = (f) => (isOmaha() ? potPart(f) : pot * f + tr.currentBet);
-    const base = [0.25, 0.5, 0.75, 1].map((f) => [Math.round(f * 100) + '%', pctVal(f)]);
+    const base = [mobile ? 0.3 : 0.25, 0.5, 0.75, 1].map((f) => [Math.round(f * 100) + '%', pctVal(f)]);   // [PRESET_30_M_0_10_80] 모바일은 25% → 30%(운영 요청 11-29), PC 는 25% 그대로
     const presets = mobile ? base.slice().reverse() : base;
     for (const [label, val] of presets) {
         const v = Math.max(minTo, Math.min(stackAll, wholeChips() ? Math.round(val) : Math.round(val * 100) / 100));   // [CHIP_UNIT_0_10_6] 원화 방은 1원 단위
@@ -2795,13 +2877,26 @@ function wireButtons() {
         if ($('#actions').classList.contains('pre')) {   // 예약 켜고 끄기
             if (!S.hand) return;
             S.preAct = S.preAct === S.hand.handId ? '' : S.hand.handId;
+            if (S.preAct) S.preCall = null;   // [AUTO_CALL_0_10_74] 둘 중 하나만
             renderActions();
             return;
         }
         act('FOLD');
     };
-    $('.a-call').onclick = (e) => act(e.currentTarget.dataset.act);
+    $('.a-call').onclick = (e) => {
+        if ($('#actions').classList.contains('pre')) { preReserve('checkfold'); return; }   // [CHECK_FOLD_0_10_80] 자동체크/폴드(종전 [AUTO3_0_10_77] 자동체크)
+        act(e.currentTarget.dataset.act);
+    };
+    /** [AUTO3_0_10_77] 자동체크·자동콜 예약 켜고 끄기 — 지금 판 금액에 건다(자동폴드와 셋 중 하나만) */
+    const preReserve = (kind) => {
+        if (!S.hand) return;
+        const on = S.preCall && S.preCall.handId === S.hand.handId && S.preCall.kind === kind;
+        S.preCall = on ? null : { kind, handId: S.hand.handId, stage: S.hand.stage, cb: Number(S.hand.currentBet) || 0 };
+        if (S.preCall) S.preAct = '';
+        renderActions();
+    };
     $('.a-raise').onclick = (e) => {
+        if ($('#actions').classList.contains('pre')) { preReserve('call'); return; }   // [AUTO3_0_10_77] 자동콜
         // [RAISE_ORIG_0_10_9] 모바일: 첫 탭 = 세로 게이지 열기(원본 openRaiseGauge), 두 번째 탭 = 그 금액으로 확정. 종전엔 첫 탭에 최소 금액이 바로 나갔다
         if (S.layout === 'mobile' && !S.mGauge) { S.mGauge = true; S.raiseRatio = 0; S.raiseVal = (S.rz && S.rz.min) || S.raiseVal; raisingOn(); renderActions(); return; }
         S.mGauge = false;
@@ -3034,12 +3129,12 @@ function wireButtons() {
         const place = () => {
             // 키보드가 실제로 떠 있을 때만(보이는 높이가 화면 높이의 72% 아래) — 키보드를 내린 채 초점만 남으면 제자리로(액션 버튼을 덮지 않게)
             const kb = vv && document.activeElement === inp && matchMedia('(pointer: coarse)').matches && vv.height < screen.height * 0.72;
-            if (!kb) { f.classList.remove('lift'); f.style.top = ''; return; }
-            f.classList.add('lift');
+            if (!kb) { f.classList.remove('lift'); f.parentElement.classList.remove('kb'); f.style.top = ''; return; }
+            f.classList.add('lift'); f.parentElement.classList.add('kb');   // [CHAT_OVER_ACT_0_10_74] 띄운 입력 줄이 액션 버튼보다 위에
             f.style.top = Math.round(vv.offsetTop + vv.height - f.offsetHeight - 8) + 'px';
         };
         inp.addEventListener('focus', () => { place(); setTimeout(place, 250); setTimeout(place, 600); });
-        inp.addEventListener('blur', () => { f.classList.remove('lift'); f.style.top = ''; });
+        inp.addEventListener('blur', () => { f.classList.remove('lift'); f.parentElement.classList.remove('kb'); f.style.top = ''; });
         if (vv) { vv.addEventListener('resize', place); vv.addEventListener('scroll', place); }
     }
     $('#chat-m .chat-x').onclick = () => { $('#chat-m').hidden = true; };
@@ -3079,10 +3174,29 @@ function wireButtons() {
         act('CHECK');
     });
     $('.room-label').onclick = () => {
+        if (S.layout === 'mobile' || matchMedia('(pointer: coarse)').matches) return;   // [NO_COPY_M_0_10_74] 모바일은 복사하지 않는다(운영 요청 11-28)
         const txt = $('.room-label').textContent;
         try { navigator.clipboard.writeText(txt).then(() => toast(t('copied'), 1500), () => toast(txt, 1500)); } catch (_e) { toast(txt, 1500); }
     };
     $('#tip-target .tt-x').onclick = () => endTipPick();
+    // [NO_COPY_M_0_10_74] 휴대폰 — 꾹 누르면 뜨는 복사·선택 메뉴를 막는다(입력칸은 그대로)
+    document.addEventListener('contextmenu', (e) => { if (matchMedia('(pointer: coarse)').matches && !e.target.closest('input, textarea')) e.preventDefault(); });
+    // [ACT_GUARD_0_10_74] 모바일 — 채팅을 쓰는 중(키보드가 떠 있을 때) 또는 내 차례가 막 온 0.45초 안에는 액션 버튼 누름을 버린다.
+    //   채팅 「보내기」를 누르던 손가락이 그 순간 나타난 레이즈·올인 버튼을 눌러 자동으로 레이즈·올인되던 일(운영 요청 11-28). 키보드는 내려 준다
+    {
+        const guard = (e) => {
+            if (S.layout !== 'mobile') return;
+            const ae = document.activeElement;
+            const typing = !!(ae && ae.matches && ae.matches('.chat-input'));
+            const fresh = S.turnAt && Date.now() - S.turnAt < 450;
+            const justSent = S.chatAt && Date.now() - S.chatAt < 700;
+            if (!typing && !fresh && !justSent) return;
+            if (!e.target.closest('button, input, .mgauge, .gauge')) return;
+            e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+            if (typing && e.type === 'pointerdown') ae.blur();
+        };
+        for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click']) $('#actions').addEventListener(ev, guard, { capture: true, passive: false });
+    }
     document.addEventListener('pointerdown', (e) => {
         if (!e.target.closest('#emote-pick, .hero-btns')) $('#emote-pick').hidden = true;
         if (!e.target.closest('#tip-pick, .hero-btns')) $('#tip-pick').hidden = true;
@@ -3176,17 +3290,23 @@ async function leaveThenLobby() {
     S.leaving = true; S.token = '';
     location.href = LOBBY_URL + '/';
 }
+/**
+ * [EXIT_LOBBY_0_10_85] 「로비로 돌아가기」 = 언제나 로비 첫 화면. 종전엔 history.go(-1)·창 닫기라 들어온 화면(바이인 신청 화면)으로 돌아가
+ * 나간 것인지 헷갈렸다(운영 요청 12-01: 나가면 로비로 — 확실하게 나감). 로비가 연 창이면 그 창도 로비로 돌리고 닫는다.
+ */
 function goLobby() {
     if (S.leaving) return;
     S.leaving = true; S.token = '';
-    const fallback = () => { location.href = LOBBY_URL + '/'; };
-    try { if (window.opener && !window.opener.closed) { window.close(); setTimeout(fallback, 400); return; } } catch (_e) { /* */ }
-    const steps = S.pushed ? 2 : 1;
-    if (history.length > steps) {
-        addEventListener('pagehide', () => clearTimeout(fb), { once: true });
-        const fb = setTimeout(fallback, 800);
-        history.go(-steps);
-    } else fallback();
+    const home = LOBBY_URL + '/';
+    try {
+        if (window.opener && !window.opener.closed) {
+            try { window.opener.location.replace(home); } catch (_e) { /* 다른 주소 창 — 이동만 못 할 뿐 */ }
+            window.close();
+            setTimeout(() => location.replace(home), 400);   // 닫히지 않으면 이 창이 로비로
+            return;
+        }
+    } catch (_e) { /* */ }
+    location.replace(home);
 }
 
 /** [NET_LEAVE_0_10_9] 연결 끊김 표시 — 종전엔 조용히 다시 붙기만 해 화면이 멈춘 줄 몰랐다 */
@@ -3315,8 +3435,8 @@ function madeGlow(hole, rank, cards) {
     if (!h || !rank || S.winners || (S.sd && S.sd.handId === h.handId)) return null;
     const mh = madeHand(cards, shownBoard(), isOmaha());   // [OMAHA_0_10_23]
     if (!mh) return null;
-    // [MADE_CARD_0_10_68] 홀카드 진주빛·입자 연출은 쓰지 않는다 — 강조는 winLook(made) 테두리·밑줄로(보드 카드까지)
-    if (BET_PANEL) return null;
+    // [MADE_FX_BACK_0_10_84] 0.10.68 에서 끈 트리플 이상 연출(내 홀카드 금빛 테두리·빛 번짐 + 만들어진 순간 빛·입자 한 번 + 족보 알약 빛)을 되살린다(운영 피드백 11-30).
+    //   카드는 확대·들림 없이 제자리 — 0.10.68 의 테두리·밑줄(winLook made)은 그대로 함께
     const key = `mg:${h.handId}:${rank}`, d = animDelay(key);
     for (const i of (isOmaha() ? mh.hole : [0, 1])) {   // 원본 madeHoleCards — 홀덤(2장)은 두 장 모두, [OMAHA_0_10_23] 오마하는 족보에 쓰인 2장만
         const c = hole.querySelector(`.hc[data-i="${i}"]`); if (!c) continue;   // [OM_SORT_0_10_23]
@@ -3560,16 +3680,26 @@ function onChat(d) {
  */
 let feedDim = 0;
 /** [GATE_CHAT_0_10_23] 대기실 채팅 줄 — 최근 5개(사라지지 않는다), 맨 아래로 */
+/**
+ * [HOST_CHAT_LABEL_0_10_75] 채팅 줄의 보낸 사람 — 방장 관전 채팅은 아이디·닉네임 대신 「👑 방장」(방을 만든 방장) / 「주최1·2·3」(넣은 방장).
+ *   좌석표 이름이 '방장'·'주최N' 이다(소켓이 정함). 예전 좌석표(아이디)면 종전처럼 「방장」 딱지 + 이름
+ */
+function chatWho(m) {
+    const n = el('b'); n.textContent = m.nickname;
+    if (!m.host) return [n];
+    const nick = String(m.nickname || ''), co = /^주최(\d+)$/.exec(nick);
+    if (nick === '방장') return [el('i', 'host-tag crown', '<svg class="crw" viewBox="0 0 24 20" aria-hidden="true"><path d="M2 6l5 4 5-8 5 8 5-4-2 11H4z" fill="#b45309" stroke="#5b2c02" stroke-width="1.4" stroke-linejoin="round"/><circle cx="2" cy="6" r="1.8" fill="#fde68a"/><circle cx="12" cy="2" r="1.8" fill="#fde68a"/><circle cx="22" cy="6" r="1.8" fill="#fde68a"/><rect x="4" y="16" width="16" height="2.6" rx="1" fill="#7c2d12"/></svg>' + esc(t('hostTag')))];
+    if (co) return [el('i', 'host-tag co', esc(t('coHostN').replace('{n}', co[1])))];
+    return [el('i', 'host-tag', esc(t('hostTag'))), n];
+}
 function renderGateChat() {
     const box = $('#ready-q .rq-lines');
     if (!box) return;
     box.innerHTML = '';
     for (const m of S.chat.slice(-5)) {
         const line = el('div', 'rq-line' + (m.host ? ' host' : m.seat === mySeat() ? ' me' : ''));
-        if (m.host) line.appendChild(el('i', 'host-tag', esc(t('hostTag'))));
-        const n = el('b'); n.textContent = m.nickname;
         const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : (m.tr || m.text);
-        line.append(n, x);
+        line.append(...chatWho(m), x);
         box.appendChild(line);
     }
     box.scrollTop = box.scrollHeight;
@@ -3586,10 +3716,8 @@ function renderFeed() {
     if (last.length) S.feedExp = setTimeout(renderFeed, Math.max(200, FEED_MS - (now - (last[0].rcv || now)) + 30));
     last.forEach((m, i) => {
         const line = el('div', 'cf-line' + (m.host ? ' host' : m.seat === mySeat() ? ' me' : '') + (i < last.length - 2 ? ' old' : ''));
-        const n = el('b'); n.textContent = m.nickname;
-        if (m.host) line.appendChild(el('i', 'host-tag', esc(t('hostTag'))));   // [WATCH_0_10_20] 방장 채팅 — 밝은 금빛
         const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : (m.tr || m.text);
-        line.append(n, x);
+        line.append(...chatWho(m), x);   // [WATCH_0_10_20] 방장 채팅 — 밝은 금빛
         line.style.setProperty('--cf-out', Math.max(0, (FEED_MS - (now - (m.rcv || now))) / 1000 - 0.6).toFixed(2) + 's');
         box.appendChild(line);
     });
@@ -3606,10 +3734,8 @@ function renderChat() {
         box.innerHTML = '';
         for (const m of S.chat) {
             const line = el('div', 'chat-line' + (m.host ? ' host' : m.seat === mySeat() ? ' me' : ''));
-            const n = el('b'); n.textContent = m.nickname;
-            if (m.host) line.appendChild(el('i', 'host-tag', esc(t('hostTag'))));   // [WATCH_0_10_20]
             const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : m.text;
-            line.append(n, x);
+            line.append(...chatWho(m), x);
             const tm = el('span', 'tm'); tm.textContent = hhmm(m.at || Date.now()); line.appendChild(tm);
             if (m.tr) {
                 const tg = el('button', 'tr'); tg.type = 'button'; tg.textContent = m.showTr ? t('translated') : t('original');
@@ -3904,9 +4030,12 @@ function openProfile(seat, av) {
         // [AWAY_PF_0_10_18] 내 프로필에 자리 비움 / 돌아왔어요 — [PF_MENU2_0_10_28] 모바일 메뉴에서는 카드 검증 오른쪽에
         + (seat === mySeat() && canTopup(s) ? `<button type="button" class="pf-topup" data-testid="pf-topup">${CHIP_STACK_SVG}<span>${esc(t('tuBtn'))}</span></button>` : '')   // [TOPUP_0_10_30]
         + (seat === mySeat() && !S.watch ? `<button type="button" class="pf-edit" data-testid="pf-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>${esc(t('pfEdit'))}</span></button>` : '')   // [AVATAR_LIVE_0_10_32]
+        + (seat !== mySeat() && s.nickname ? memoBoxHtml(s.nickname) : '')   // [PLAYER_NOTE_0_10_74]
         + (seat === mySeat() && !menuInProfile() && canAway(s) ? awayBtnHtml(s) : '')
         + (seat === mySeat() && menuInProfile() ? profileMenuHtml(canAway(s) ? awayBtnHtml(s) : '') : '');   // [PF_MENU_0_10_28]
     box.dataset.seat = String(seat);
+    const pm = box.querySelector('.pf-memo');
+    if (pm) pm.onclick = (e) => { e.stopPropagation(); closeProfile(); openNote(s.nickname); };   // [PLAYER_NOTE_0_10_74]
     const pe = box.querySelector('.pf-edit');
     if (pe) pe.onclick = (e) => { e.stopPropagation(); closeProfile(); openProfileEditPop(); };   // [AVATAR_LIVE_0_10_32]
     const pt = box.querySelector('.pf-topup');
@@ -3930,7 +4059,48 @@ function openProfile(seat, av) {
 }
 /** [PF_MENU_0_10_28] 모바일에서 자리에 앉아 있으면 상단 아이콘을 내 프로필 창으로 옮긴다(관전·자리 없음은 그대로) */
 function menuInProfile() { return S.layout === 'mobile' && !S.watch && !!(S.seats && S.seats[mySeat()]); }
-const canAway = (s) => !s.leaving && !(s.busted && s.rebuy !== 'done') && !s.held;
+const canAway = (s) => !s.leaving && !(s.busted && s.rebuy !== 'done') && !s.held && !s.bombOut;   // [BOMB_OUT_0_10_74] 붐팟에서 빠진 동안은 돌아오기 없음
+
+/* [PLAYER_NOTE_0_10_74] 상대 메모 — 프로필 창에서 그 회원(닉네임)에 대한 메모를 남긴다. 이 기기 브라우저에만(엔진·서버로 보내지 않는다), 300자 */
+const NOTE_KEY = 'buyin.notes';
+function notesAll() { try { const o = JSON.parse(localStorage.getItem(NOTE_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_e) { return {}; } }
+function noteOf(nick) { const n = notesAll()[String(nick || '')]; return n && typeof n.t === 'string' ? n.t : ''; }
+function setNote(nick, txt) {
+    const all = notesAll(), k = String(nick || '');
+    if (!k) return;
+    const v = String(txt || '').trim().slice(0, 300);
+    if (v) all[k] = { t: v, at: Date.now() }; else delete all[k];
+    try { localStorage.setItem(NOTE_KEY, JSON.stringify(all)); } catch (_e) { toastErr(t('noteFail')); }
+}
+function memoBoxHtml(nick) {
+    const n = noteOf(nick);
+    return `<button type="button" class="pf-memo${n ? ' has' : ''}" data-testid="pf-memo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M14 6l4 4"/></svg>`
+        + `<span>${n ? esc(n.length > 60 ? n.slice(0, 60) + '…' : n) : esc(t('noteAdd'))}</span></button>`;
+}
+function openNote(nick) {
+    let pop = $('#note-pop');
+    if (!pop) {
+        pop = el('div'); pop.id = 'note-pop'; pop.dataset.testid = 'note-pop';
+        pop.innerHTML = '<div class="np-sheet"><div class="np-head"><b></b><button type="button" class="np-x" aria-label="close">×</button></div>'
+            + '<textarea maxlength="300" rows="4" data-testid="note-input"></textarea><div class="np-foot"><span class="np-hint"></span>'
+            + '<button type="button" class="np-del" data-testid="note-del"></button><button type="button" class="np-save" data-testid="note-save"></button></div></div>';
+        document.body.appendChild(pop);
+        pop.addEventListener('click', (e) => { if (e.target === pop) pop.hidden = true; });
+        $('.np-x', pop).onclick = () => { pop.hidden = true; };
+        $('.np-save', pop).onclick = () => { setNote(pop.dataset.nick, $('textarea', pop).value); pop.hidden = true; toast(t('noteSaved'), 1500); render(); };
+        $('.np-del', pop).onclick = () => { setNote(pop.dataset.nick, ''); pop.hidden = true; render(); };
+    }
+    pop.dataset.nick = nick;
+    $('.np-head b', pop).textContent = t('noteTitle').replace('{n}', nick);
+    $('.np-hint', pop).textContent = t('noteHint');
+    $('.np-del', pop).textContent = t('noteDel');
+    $('.np-save', pop).textContent = t('noteSave');
+    const ta = $('textarea', pop);
+    ta.value = noteOf(nick); ta.placeholder = t('notePh');
+    $('.np-del', pop).hidden = !ta.value;
+    pop.hidden = false;
+    setTimeout(() => { try { ta.focus(); } catch (_e) { /* */ } }, 50);
+}
 /** [TOPUP_0_10_30] 게임 중 추가 바이인 — 칩이 남아 앉아 있는 내 자리(1바이인이 정해진 방). 칩 0(올인)은 원래 「바이인 신청」 */
 const canTopup = (s) => !S.watch && !s.leaving && !s.held && !s.busted && !s.kicked && (s.stack || 0) > 0 && !!(S.me && S.me.unit > 0);
 const awayBtnHtml = (s) => `<button type="button" class="pf-away${s.sitout ? ' on' : ''}" data-testid="pf-away">${SVG_AWAY}<span>${esc(s.sitout ? t('awayBack') : t('awayBtn'))}</span></button>`;
@@ -3952,7 +4122,7 @@ function darkOpen(hid) {
     if (S.darkHand !== hid) return;
     S.darkHand = '';
     const hk = `h:${hid}`;
-    S.anim[hk] = Date.now() - 300;
+    S.anim[hk] = Date.now() - 200;   // [FAST_HOLE_0_10_86] 뒤집기 0.5초에 맞춰(종전 0.71초에 −300)
     delete S.anim[hk + ':0']; delete S.anim[hk + ':1'];
 }
 let peeking = false;
@@ -4144,7 +4314,7 @@ function confetti() {
     requestAnimationFrame(step);
 }
 
-/** 판 시작 — 팟 가운데서 SB 부터 시계 방향으로 한 장씩 두 바퀴 날아간다(110ms 간격, 0.62초) */
+/** 판 시작 — 팟 가운데서 SB 부터 시계 방향으로 한 장씩 두 바퀴 날아간다(90ms 간격, 0.62초) */
 function dealFx(h) {
     if (!S.live || document.hidden) return;
     const pot = $('.pot-panel');
@@ -4158,7 +4328,7 @@ function dealFx(h) {
     const w = mobile ? 22 : 40, hh = mobile ? 31 : 56;
     let i = 0;
     const now0 = Date.now();
-    const rounds = holeN(), gap = rounds > 2 ? 70 : 110;   // [OM_BACKS_0_10_23] 오마하는 4·5바퀴 — 간격을 줄여 전체 시간이 길어지지 않게
+    const rounds = holeN(), gap = rounds > 2 ? 70 : 90;   // [FAST_HOLE_0_10_86] 홀덤 110 → 90ms   // [OM_BACKS_0_10_23] 오마하는 4·5바퀴 — 간격을 줄여 전체 시간이 길어지지 않게
     for (let round = 0; round < rounds; round++) {
         for (const seat of seq) {
             const delay = (i++) * gap;
@@ -4166,7 +4336,7 @@ function dealFx(h) {
             if (seat !== mySeat()) S.anim[`dl:${h.handId}:${seat}:${round}`] = now0 + delay + 620 - 130;
             else {   // [HERO_DEAL_FLIP_0_10_10] 내 카드 — 비행이 도착할 때 뒷면으로 나타나고, 두 장이 다 오면 뒤집는다
                 S.anim[`dlh:${h.handId}:${round}`] = now0 + delay + 620 - 130;
-                if (round === rounds - 1) S.heroFlipAt = now0 + delay + 620 + 250;
+                if (round === rounds - 1) S.heroFlipAt = now0 + delay + 620 + 60;   // [FAST_HOLE_0_10_86] 종전 +250
             }
             setTimeout(() => {
                 // [DEAL_ORIG_0_10_9] 목적지 = 그 자리의 실제 카드(round 번째 장) — 종전엔 아바타 가운데
@@ -4357,9 +4527,15 @@ function renderBombTicker() {
     if (bar.dataset.k === key) return;
     bar.dataset.k = key;
     bar.querySelectorAll('.bt-a').forEach((x) => { x.textContent = a; });
-    bar.querySelectorAll('.bt-b').forEach((x) => {
-        x.innerHTML = esc(b).replace(/(\d+)/g, '<em>$1</em>');   // 숫자만 금빛으로
-    });
+    // [BOMB_TALLY_COLOR_0_10_73] 찬성 쪽은 아주 밝은 녹색, 반대 쪽은 파스텔 레드(종전 금빛 숫자는 띠 색에 묻혀 잘 안 보였다)
+    const num = (s) => esc(s).replace(/(\d+)/g, '<em>$1</em>');
+    const tl = t('btTally'), cut = tl.indexOf(' : ');
+    const yesH = cut >= 0 ? `<span class="bt-y">${num(tl.slice(0, cut).replace('{y}', n.yes))}</span>` : '';
+    const noH = cut >= 0 ? `<span class="bt-n">${num(tl.slice(cut + 3).replace('{n}', n.no))}</span>` : '';
+    const html = cut >= 0
+        ? `${yesH}<span class="bt-colon">:</span>${noH}` + (n.any ? `<span class="bt-any"> · ${num(t('btAny').replace('{a}', n.any))}</span>` : '')
+        : num(b);
+    bar.querySelectorAll('.bt-b').forEach((x) => { x.innerHTML = html; });
     // 표가 바뀌면 숫자를 잠깐 반짝
     bar.classList.remove('bump'); void bar.offsetWidth; bar.classList.add('bump');
 }

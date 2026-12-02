@@ -361,7 +361,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .flip.river { animation: brd-river 2.3s both; }
 .flip.fast { animation: brd-fast .55s cubic-bezier(.34, 1.56, .64, 1) both; }
 .flip.fast.river-glow { animation: brd-fast .55s cubic-bezier(.34, 1.56, .64, 1) both, river-glow 1.2s .4s ease-out both; }
-.flip.deal { animation: hole-deal .71s both; }
+.flip.deal { animation: hole-deal .5s both; }   /* [FAST_HOLE_0_10_86] .71 → .5 — app.js HOLE_FLIP_S 와 같이 */
 /* [RUNOUT_TENSION_0_10_7] 올인 런아웃 보드 — 플랍은 한 장씩, 턴은 뒷면을 크게 보였다가, 리버는 더 오래 뜸을 들이다 뒤집고 빛난다(시간표 app.js RUNOUT) */
 /* [RUNOUT_BACKFACE_FIX_0_10_9] opacity·filter 를 .flip 에 걸면 브라우저가 3D(preserve-3d)를 평면으로 눌러 backface-visibility 가 무시된다 —
    뒷면이어야 할 구간에 앞면이 좌우 반전돼 보였다(리버가 뒤집히기 전에 보였다). 숨김은 visibility(3D 를 깨지 않는다), 리버 빛은 카드의 box-shadow 로 */
@@ -377,8 +377,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
    뒷면(나중에 그려지는 쪽)이 앞면 위에 남았다(앞면 글자가 희미하게 비친 뒷면). 90° 지나는 순간에 visibility 로 면을 바꾼다.
    값을 적지 않은 끝 프레임은 부모 값(대기·런아웃 숨김)을 따른다 */
 .flip > .card { animation-delay: inherit !important; }   /* animation 줄임말이 delay 를 0 으로 되돌리므로 important */
-.flip.deal > .card:not(.bf) { animation: ff-deal .71s linear both; }
-.flip.deal > .card.bf { animation: fb-deal .71s linear both; }
+.flip.deal > .card:not(.bf) { animation: ff-deal .5s linear both; }
+.flip.deal > .card.bf { animation: fb-deal .5s linear both; }
 @keyframes ff-deal { from, 67% { visibility: hidden; } }
 @keyframes fb-deal { 67%, to { visibility: hidden; } }
 .flip.river > .card:not(.bf) { animation: ff-river 2.3s linear both; }
@@ -2497,3 +2497,141 @@ body.watching #btn-vmark { display: none !important; }
   background: #fff3dc; color: #7a2c06; box-shadow: 0 2px 6px rgba(0, 0, 0, .4); }
 #bomb-vote .bv-btns button:not(.on) { opacity: .92; }
 @media (prefers-reduced-motion: reduce) { #bomb-ticker .bt-act.todo, #bomb-ticker .bt-act.flash { animation: none; } }
+
+/* [RABBIT_WORD_0_10_72] 「RABBIT」 → 「남은 카드 보기」(운영 요청 11-28) — 글자가 길어져 넓은 자간·세리프 대신 굵은 고딕, 한 줄 */
+.rabbit, #table.mobile .rabbit { font-family: 'Noto Sans KR', system-ui, sans-serif; font-weight: 800; letter-spacing: .02em; white-space: nowrap; padding: 8px 20px; }
+#table.mobile .rabbit { font-size: 13px; padding: 7px 14px; }
+
+/* [HERO_FAN_0_10_72] PC 내 카드 2장 — 아래 가운데를 축으로 양쪽으로 살짝 벌린 부채꼴(운영 요청 11-28). 모바일·오마하(4·5장)는 그대로.
+   transform 은 딜·보여 주기 연출이 쓰므로 따로 도는 rotate 속성으로 */
+#table.pc .hole:not(.m):not(.om) .hc { transform-origin: 50% 100%; }
+#table.pc .hole:not(.m):not(.om) .hc:nth-child(1 of .hc) { rotate: -6deg; }
+#table.pc .hole:not(.m):not(.om) .hc:nth-last-child(1 of .hc) { rotate: 6deg; translate: 0 2px; }
+
+/* [BOMB_TALLY_COLOR_0_10_73] 붐팟 띠 「찬성 N : 반대 N」 — 찬성 아주 밝은 녹색, 반대 파스텔 레드. 숫자도 같은 색(종전 금빛 그라데이션은 띠에 묻혔다) */
+#bomb-ticker .bt-b { display: inline-flex; align-items: center; gap: 6px; }
+#bomb-ticker .bt-b .bt-y { color: #7dffa8; text-shadow: 0 0 8px rgba(80, 255, 140, .45), 0 1px 2px rgba(0, 0, 0, .6); }
+#bomb-ticker .bt-b .bt-n { color: #ffa3a3; text-shadow: 0 0 8px rgba(255, 120, 120, .4), 0 1px 2px rgba(0, 0, 0, .6); }
+#bomb-ticker .bt-b .bt-colon { color: rgba(255, 240, 225, .7); font-weight: 900; }
+#bomb-ticker .bt-b .bt-any { color: rgba(255, 240, 225, .8); }
+#bomb-ticker .bt-b .bt-y em, #bomb-ticker .bt-b .bt-n em, #bomb-ticker .bt-b .bt-any em { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: inherit; filter: none; }
+#bomb-ticker .bt-b .bt-y em { color: #b8ffd0; }
+#bomb-ticker .bt-b .bt-n em { color: #ffc2c2; }
+
+/* [FOLD_STACK_ALL_0_10_74] 폴드한 자리도 보유금 — 조금 흐리게 */
+.namebox .st.fd-amt { opacity: .62; }
+
+/* [AUTO_CALL_0_10_74] 판 도중 예약 — 「체크/폴드」와 「자동 콜/자동 체크」 둘 다 누를 수 있다 */
+#actions.pre .a-call { opacity: 1; pointer-events: auto; }
+#actions.pre .a-call.reserved { box-shadow: 0 0 0 2px #4ade80, 0 0 14px rgba(74, 222, 128, .55); }
+#actions.pre .a-call .s { display: block; font-size: 10px; color: #bbf7d0; }
+
+/* [CHAT_OVER_ACT_0_10_74] 모바일 — 키보드 위로 띄운 채팅 입력 줄이 액션 버튼(z 50)보다 위에. 종전엔 부모(#chat-feed z 30) 층에 갇혀
+   「보내기」를 누르면 그 아래 레이즈·올인 버튼이 눌렸다 */
+#table.mobile #chat-feed.kb { z-index: 160; pointer-events: auto; }
+
+/* [NO_COPY_M_0_10_74] 휴대폰 — 꾹 눌러도 글자 선택·복사 메뉴가 뜨지 않게(입력칸은 그대로) */
+@media (pointer: coarse) {
+  body, body * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body input, body textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+}
+
+/* [BOMB_OUT_0_10_74] 붐팟 반대로 쉬는 동안 — 「돌아왔어요」 없음 */
+#away-bar .aw-back[hidden] { display: none; }
+
+/* [PLAYER_NOTE_0_10_74] 상대 메모 */
+#pf-pop .pf-memo { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 7px; padding: 7px 9px; border-radius: 9px; cursor: pointer; text-align: left;
+  border: 1px dashed rgba(252, 211, 77, .45); background: rgba(252, 211, 77, .06); color: #d1d5db; font: 600 12px/1.35 var(--sans); max-width: 240px; }
+#pf-pop .pf-memo.has { border-style: solid; color: #fef3c7; background: rgba(252, 211, 77, .12); }
+#pf-pop .pf-memo svg { width: 14px; height: 14px; flex: none; fill: none; stroke: #fcd34d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#pf-pop .pf-memo span { overflow-wrap: anywhere; white-space: pre-line; }
+.avatar .memo-dot { position: absolute; left: 12%; top: 10%; z-index: 6; width: 24%; height: 24%; min-width: 14px; min-height: 14px; border-radius: 50%; display: grid; place-items: center;
+  background: #fcd34d; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .5); pointer-events: none; }
+.avatar .memo-dot svg { width: 62%; height: 62%; fill: none; stroke: #3b2a05; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#note-pop { position: fixed; inset: 0; z-index: 300; background: rgba(0, 0, 0, .5); display: flex; align-items: flex-start; justify-content: center; padding-top: max(56px, 9vh); }
+#note-pop[hidden] { display: none; }
+#note-pop .np-sheet { width: min(360px, calc(100vw - 24px)); border-radius: 14px; padding: 12px; background: rgba(16, 13, 8, .97); border: 1px solid rgba(217, 180, 106, .5);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .6); color: #f3f4f6; font-family: var(--sans); }
+#note-pop .np-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+#note-pop .np-head b { flex: 1; font-size: 15px; font-weight: 800; color: #fcd34d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#note-pop .np-x { width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .08); color: #fff; font-size: 18px; cursor: pointer; }
+#note-pop textarea { width: 100%; box-sizing: border-box; resize: none; border-radius: 10px; padding: 9px 11px; border: 1px solid rgba(217, 180, 106, .45);
+  background: rgba(0, 0, 0, .45); color: #fff; font: 500 16px/1.4 var(--sans); outline: none; }
+#note-pop textarea:focus { border-color: #fcd34d; }
+#note-pop .np-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#note-pop .np-hint { flex: 1; font-size: 11px; color: #9ca3af; }
+#note-pop .np-foot button { height: 36px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer; font: 800 13.5px/1 var(--sans); }
+#note-pop .np-del { background: rgba(248, 113, 113, .16); color: #fca5a5; }
+#note-pop .np-del[hidden] { display: none; }
+#note-pop .np-save { background: linear-gradient(180deg, #fde68a, #f59e0b); color: #241a05; }
+
+/* [HOST_CHAT_LABEL_0_10_75] 방장 채팅 「👑 방장」 · 공동 방장 「주최N」 — 이름 자리를 대신한다 */
+.host-tag.crown .crw { display: inline-block; width: 1.25em; height: 1.05em; margin-right: .28em; vertical-align: -.16em; }
+.host-tag.co { background: linear-gradient(180deg, #fff1c2, #e9c46a); }
+
+/* [AUTO_CALL_M_0_10_76] 모바일도 내 차례가 아닐 때 「자동 콜 / 자동 체크」 예약을 보인다 — 위 [TURN_PLAIN_0_10_27] 가 콜 자리를 숨겨 휴대폰에서 안 보였다. 레이즈는 그대로 숨김 */
+#table.mobile #actions.pre .a-call { visibility: visible; }
+
+/* [AUTO3_0_10_77] 예약 세 자리 — 자동폴드 · 자동체크 · 자동콜. 지금 쓸 수 없는 자리(.off)는 흐리게·누름 없음 */
+#actions.pre .a-raise { opacity: 1; pointer-events: auto; }
+#table.mobile #actions.pre .a-raise { visibility: visible; }
+#actions.pre .a-call.off, #actions.pre .a-raise.off { opacity: .32 !important; pointer-events: none !important; filter: grayscale(.5); }
+#actions.pre .a-raise.reserved { box-shadow: 0 0 0 2px #4ade80, 0 0 14px rgba(74, 222, 128, .55); }
+#actions.pre .a-call.reserved { box-shadow: 0 0 0 2px #4ade80, 0 0 14px rgba(74, 222, 128, .55); }
+#actions.pre .a-raise .s { display: block; font-size: 10px; color: #bbf7d0; }
+
+/* [WATCH_LIST_0_10_78] 방장 관전 화면 — 「관전 N」 알약을 누르면 누가 관전 중인지(PC·모바일 같은 드롭다운). 회원 화면은 숫자만 */
+#watch-pill.host-list, #table.mobile #watch-pill.host-list { cursor: pointer; overflow: visible; }
+#watch-pill.host-list::after { content: ''; width: 0; height: 0; margin-left: 2px; border: 4px solid transparent; border-top-color: currentColor; transform: translateY(2px); opacity: .8; }
+#watch-pill.host-list.open { border-color: rgba(200, 214, 236, .8); }
+#watch-pill.host-list .wp-names, #table.mobile #watch-pill.host-list .wp-names { position: absolute; left: 0; top: calc(100% + 6px); z-index: 90; display: none; min-width: 210px; max-width: min(320px, 80vw);
+  padding: 8px 4px 6px; border-radius: 12px; background: rgba(10, 16, 30, .96); border: 1px solid rgba(200, 214, 236, .35); box-shadow: 0 12px 28px rgba(0, 0, 0, .55);
+  font: 600 12.5px/1.3 var(--sans); color: #e8eef8; white-space: normal; text-align: left; }
+#watch-pill.host-list .wp-names::before { content: none; }
+#watch-pill.host-list.open .wp-names:not([hidden]) { display: block; }
+#watch-pill .wl-t { padding: 0 10px 6px; font-size: 11px; font-weight: 800; color: #9fb0cc; letter-spacing: .02em; }
+#watch-pill .wp-names ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+#watch-pill .wp-names li { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-top: 1px solid rgba(200, 214, 236, .1); }
+#watch-pill .wp-names li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+#watch-pill .wp-names li em { flex-shrink: 0; font-style: normal; font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; }
+#watch-pill .wp-names li em.h { color: #2a1b00; background: #f3c969; }
+#watch-pill .wp-names li em.g { color: #dbe6ff; background: rgba(96, 130, 200, .45); }
+#watch-pill .wp-names li small { flex-shrink: 0; font-size: 10.5px; color: #8a9ab8; }
+
+/* ===== [PRESET_110_0_10_80] 프리셋 4개 10% 크게(운영 요청 11-29) — 모바일은 맨 아래(25%) 프리셋의 아래선 그대로(화폭 824px), 오른쪽 끝도 그대로.
+   모바일 세로 4개: 45×4 + 8×3 = 204 → top 824 − 204 = 620, 폭 70(오른쪽 끝 380 유지 → left 310). PC 는 한 줄(아래 맞춤)이라 아래선이 그대로다 */
+.presets button { width: 79px; height: 51px; border-radius: 7px; font-size: 13px; }
+.presets button small { font-size: 11px; }
+#table.mobile .act-top { left: 310px; top: 620px; }
+#table.mobile .presets { gap: 8px; }
+#table.mobile .presets button { width: 70px; height: 45px; border-radius: 8px; }
+#table.mobile .presets button span { font-size: 12px; }
+#table.mobile .presets button small { font-size: 10.5px; }
+/* 레이즈 게이지(.mgauge)는 .act-top 안 절대 위치 — 상자를 옮긴 만큼(위 19 · 왼쪽 6) 되돌려 화면 위치 그대로 */
+#table.mobile .mgauge:not([hidden]) { top: -41px; left: 6px; }
+
+/* [FOLD_HIDE_0_10_81] 폴드한 다른 플레이어는 원형 프로필만 숨긴다(운영 11-29 — 명패·카드·말풍선은 [FOLD_HALF] 50% 그대로).
+   [FOLD_AVATAR_ONLY_0_10_82] 처음엔 자리 전체를 숨겼다 → 원(PC .avatar · 모바일 .avc)만으로(운영 11-29 두 번째 요청).
+   0.6초 뒤 0.3초에 걸쳐 사라진다(--fd = 폴드를 처음 본 시각, 다시 그려도 이어짐). 판이 끝난 뒤 카드를 보여 주면 다시 보인다(.fd-shown). 내 자리는 숨기지 않는다 */
+#table .seat.folded:not(.hero):not(.fd-shown) > :is(.avatar, .avc), #table.mobile .seat.folded:not(.hero):not(.fd-shown) > :is(.avatar, .avc) {
+    animation: fold-hide .9s linear var(--fd, 0s) both; pointer-events: none; }
+@keyframes fold-hide { 0%, 66% { opacity: .5; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+/* [FOLD_RANK_0_10_81] 폴드한 내 족보 알약 — 살짝 흐리게(살아 있는 족보와 구별), 읽히게.
+   자리 50%(FOLD_HALF) 를 알약만 피해 간다 — PC 는 hero-wrap 안 자식에 50%, 모바일은 알약을 직접 */
+#table .seat.hero.folded > .hero-wrap { opacity: 1; }
+#table .seat.hero.folded > .hero-wrap > :not(.handrank):not(.dealer) { opacity: .5; }
+#table .seat.hero.folded > .handrank.fd, #table .seat.hero.folded > .hero-wrap > .handrank.fd { opacity: .9; }
+.handrank.fd, #table.mobile .handrank.fd { border-color: rgba(150, 156, 166, .45); color: #C9CDD3; animation: pnl-in .2s ease-out both; }
+
+/* [SD_BIG_PC_0_10_83] PC 다른 자리 쇼다운 공개 카드 — 모바일(.seat > .avc.shown 40×57, 이름 상자 폭만큼)과 같은 비율로 크게(운영 요청 11-29).
+   프로필 원 위에 덮고 아래 9px 는 이름 상자(z 26)가 덮는다 — 그래서 z 25. 폭·높이는 app.js SD_BIG_W·SD_BIG_CW 와 같이 */
+.seat > .mini.shown.big { z-index: 25; align-items: flex-start; animation: avc-grow .45s cubic-bezier(.2, .9, .3, 1.25) both; }
+.mini.shown.big .mc { width: 72px; height: 103px; border-radius: 7px; box-shadow: 0 5px 12px rgba(0, 0, 0, .55); }
+.mini.shown.big .mc .card { border-radius: 7px; }
+.mini.shown.big .mc:first-child { transform: rotate(-4deg); transform-origin: 50% 100%; }
+.mini.shown.big .mc:last-child { transform: rotate(4deg); transform-origin: 50% 100%; margin-left: -16px; }
+.mini.shown.big.om .mc, .mini.shown.big.om .mc:first-child, .mini.shown.big.om .mc:last-child { transform: none; }
+.mini.shown.big.om .mc + .mc { margin-left: var(--om-gap, -36px); }
+.mini.shown.big.om4, .mini.shown.big.om5, .mini.shown.big.flip.om4, .mini.shown.big.flip.om5 { translate: none; }
+.mini.shown.big.flip { animation: sd-big-flip .45s cubic-bezier(.2, .9, .3, 1.25) both; }   /* flip 은 translateX(-100%) 를 쓰므로 그것을 지키며 커진다 */
+@keyframes sd-big-flip { from { transform: translateX(-100%) scale(.5) translateY(-8px); opacity: .6; } to { transform: translateX(-100%); opacity: 1; } }
