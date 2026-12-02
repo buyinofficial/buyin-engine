@@ -15,7 +15,7 @@
 # Container logs are capped (7 files of 5 MB) so nothing piles up; the engine logs only start-up and clean-up lines, never cards.
 services:
   engine:
-    image: ghcr.io/buyinofficial/buyin-engine@sha256:28d06a5f3c4316465edfe47524b8decf025f92908b928db92d3caa4d07654cea
+    image: ghcr.io/buyinofficial/buyin-engine@sha256:d9f90e6695b9721d25e7af8e0b6fe0a78b47b92332f9e2627d9558c14e568237
     restart: always
     # Hardening: no Linux capabilities, no privilege escalation, read-only root filesystem
     # (the engine writes only to /data), small /tmp, memory and process limits.
