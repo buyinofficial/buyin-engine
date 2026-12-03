@@ -193,3 +193,11 @@ export function applyStatic(root = document) {
     for (const el of root.querySelectorAll('[data-i18n-title]')) { el.title = t(el.getAttribute('data-i18n-title')); el.setAttribute('aria-label', el.title); }
     for (const el of root.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.getAttribute('data-i18n-ph'));
 }
+
+// [ROOM_SIZE_0_10_89] 방장 「인원 바꾸기」 9 ↔ 11 — 알림 띠는 짧은 제목\n설명(휴대폰 폭에 맞게)
+Object.assign(T.ko, { sizeNext: '다음 판부터 {n}인 테이블\n방장이 인원을 바꿨어요 — 이번 판은 그대로 진행됩니다', sizeDone: '지금부터 {n}인 테이블\n칩·앉은 순서는 그대로예요', sizeOff: '인원 변경 취소\n지금 인원 그대로 진행합니다', sizeFail: '인원을 줄이지 못했어요\n앉은 사람이 많아요' });
+Object.assign(T.en, { sizeNext: '{n}-max from the next hand\nThe host changed the table size — this hand plays on', sizeDone: 'Now a {n}-max table\nChips and seating order unchanged', sizeOff: 'Size change cancelled\nThe table stays as it is', sizeFail: 'Could not reduce the table\nToo many players seated' });
+Object.assign(T.zh, { sizeNext: '下一局起 {n} 人桌\n房主更改了人数 — 本局照常进行', sizeDone: '现在是 {n} 人桌\n筹码和座位顺序不变', sizeOff: '人数更改已取消\n按当前人数继续', sizeFail: '无法减少人数\n在座人数过多' });
+Object.assign(T.ja, { sizeNext: '次のハンドから{n}人卓\nホストが人数を変更しました — このハンドはそのまま続きます', sizeDone: '{n}人卓になりました\nチップと席順はそのままです', sizeOff: '人数の変更を取り消しました\n今の人数のまま続けます', sizeFail: '人数を減らせませんでした\n着席者が多すぎます' });
+Object.assign(T.vi, { sizeNext: 'Bàn {n} người từ ván sau\nChủ phòng đã đổi số ghế — ván này vẫn tiếp tục', sizeDone: 'Giờ là bàn {n} người\nChip và thứ tự chỗ ngồi giữ nguyên', sizeOff: 'Đã huỷ đổi số ghế\nBàn giữ nguyên', sizeFail: 'Không giảm được số ghế\nĐang có quá nhiều người ngồi' });
+Object.assign(T.mn, { sizeNext: 'Дараагийн гараас {n} хүнтэй\nЭзэн хүний тоог өөрчиллөө — энэ гар хэвээр үргэлжилнэ', sizeDone: 'Одоо {n} хүний ширээ\nЧип, суудлын дараалал хэвээр', sizeOff: 'Хүний тоог өөрчлөхийг цуцаллаа\nОдоогийн тоогоор үргэлжилнэ', sizeFail: 'Тоог багасгаж чадсангүй\nСуусан хүн хэт олон' });

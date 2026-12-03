@@ -18,7 +18,7 @@
 
 const crypto = require('crypto');
 const C = require('../crypto');
-const { verifyTicket, verifyKick, verifyBombTest, verifyStopNext, verifyStakes, verifyAvatar, TicketError } = require('./ticket');
+const { verifyTicket, verifyKick, verifyBombTest, verifyStopNext, verifyStakes, verifySize, verifyAvatar, TicketError } = require('./ticket');
 const { opening } = require('../cards');
 
 const START_DELAY_MS = 3000;       // 판과 판 사이
@@ -75,8 +75,9 @@ const CHAT_GAP_MS = 400;
 const CHAT_WINDOW_MS = 5000;
 const CHAT_PER_WINDOW = 5;
 const TIP_TYPES = ['flower', 'kiss', 'confetti', 'cigarette', 'champagne'];   // 팁 — 이전 게임과 같다: 금액은 종류와 무관하게 그 방 BB 1개,
-const TIP_STAGES = ['preflop', 'flop', 'turn'];   // [TIP_TURN_0_10_11] 리버에서는 팁을 받지 않는다
-const TIP_COOLDOWN_MS = 3000;                                                   //   프리플랍에서만 보내고, 칩은 판이 끝난 뒤 옮긴다(모자라면 취소)
+// [TIP_FREE_0_10_88] 팁은 판 어느 때나(프리플랍~리버·판 사이), 횟수 제한 없이(운영 요청 12-03 — 종전 [TIP_TURN_0_10_11] 턴까지·3초 간격).
+//   판에 든 동안 보낸 팁은 판이 끝난 뒤 옮기고(모자라면 취소), 판이 없으면 바로 옮긴다. 간격은 두 번 눌림만 막는다
+const TIP_COOLDOWN_MS = 500;
 /** 「레이즈 중」 알림 최소 간격 */
 const RAISING_GAP_MS = 300;
 /** [RAISE_TIME_0_10_9] 레이즈 바를 처음 잡으면 차례 시간 + — 원본 게임(한 차례에 한 번, 모든 자리 같은 규칙). 칩·카드와 무관 */
@@ -203,7 +204,9 @@ class TableServer {
             this.owed.delete(oweKey);
         }
         // [SEAT_PICK_0_10_25] 잡아 둔 자기 자리(재바이인) → 좌석표가 정한 자리(비어 있으면) → 첫 빈자리
-        const seat = back >= 0 ? back : (t.seat >= 0 && !room.seats[t.seat] ? t.seat : room.seats.findIndex((s) => !s));
+        // [ROOM_SIZE_0_10_89] 좌석표의 자리는 테이블 인원 안에서만(인원을 바꾼 뒤 옛 배치로 고른 자리일 수 있다) · 줄이기를 기다리는 중이면 새 인원까지만 앉는다
+        if (back < 0 && room.sizeNext && room.sizeNext < room.rules.maxPlayers && room.seats.filter(Boolean).length >= room.sizeNext) throw new TableError('full', 'table is full');
+        const seat = back >= 0 ? back : (t.seat >= 0 && t.seat < room.rules.maxPlayers && !room.seats[t.seat] ? t.seat : room.seats.findIndex((s) => !s));
         if (seat < 0) throw new TableError('full', 'table is full');
         // 입장 서명(선택) — 이 브라우저의 서명 키. 같은 회원의 새 세션 판단과 '앉은 뒤 키가 바뀌면 탈락'의 기준이 된다
         let joinFp = null;
@@ -379,8 +382,8 @@ class TableServer {
     }
 
     /**
-     * [WATCH_LIST_0_10_78] 누가 관전 중인지 — 방장 관전 화면(guest 아님)에만 보낸다. 앉은 회원·방 코드 관전 회원은 지금처럼 숫자만(_watchInfo).
-     *   이름은 관전 좌석표에 콘솔이 넣은 닉네임(방장은 「방장」·「주최N」), 들어온 시각. 카드·칩 정보는 없다
+     * [WATCH_LIST_0_10_78] 누가 관전 중인지 — 이름은 관전 좌석표에 콘솔이 넣은 닉네임(방장은 「방장」·「주최N」), 들어온 시각. 카드·칩 정보는 없다.
+     * [WATCH_LIST_ALL_0_10_87] 방장만 받던 목록을 테이블 모두(앉은 회원·코드 관전 회원 포함)에게 보낸다(운영 요청 12-02) — 화면은 알약을 눌러 열고 닫는다
      */
     _watchList(room) {
         return [...(room.watchers || new Map()).values()].map((w) => ({ nickname: w.nickname, guest: !!w.guest, since: w.joinedAt || 0 }));
@@ -389,7 +392,7 @@ class TableServer {
     _sendWatchList(room) {
         if (!room.watchers) return;
         const list = this._watchList(room);
-        for (const w of room.watchers.values()) if (!w.guest) this._send(w, 'watch-list', { list });
+        this._broadcast(room, 'watch-list', { list });   // [WATCH_LIST_ALL_0_10_87]
     }
 
     _armWatchGone(room, w) {
@@ -422,7 +425,7 @@ class TableServer {
         const snap = this.snapshot(room, null);
         snap.me = { seat: -1, watch: true, guest: w.guest, odcId: w.odcId, nickname: w.nickname, currency: w.currency, display: w.display };
         snap.hole = null;
-        if (!w.guest) snap.watchList = this._watchList(room);   // [WATCH_LIST_0_10_78] 방장만
+        snap.watchList = this._watchList(room);   // [WATCH_LIST_ALL_0_10_87] 모두
         return snap;
     }
 
@@ -619,8 +622,8 @@ class TableServer {
      * 받으면 연출만 바로 알리고, 칩은 판이 끝난 뒤(_settleTips) 옮긴다. 그때 스택이 모자라거나 한쪽이 일어나면 취소.
      */
     _tip(room, s, m) {
-        const h = room.hand;
-        if (!h || !TIP_STAGES.includes(h.stage)) throw new TableError('tip', 'tips cannot be sent on the river');   // [TIP_TURN_0_10_11] 프리플랍·플랍·턴까지, 리버부터는 막는다
+        const h = room.hand;   // [TIP_FREE_0_10_88] 판이 없어도·리버에서도 보낸다
+        if (s.held) throw new TableError('tip', 'not enough chips');
         if (s.leaving) throw new TableError('tip', 'you are leaving the table');
         const to = room.seats[Number(m.to)];
         if (!to || to === s || to.held) throw new TableError('input', 'bad tip target');   // [REBUY_0_10_1] 정산한 자리는 받지 않는다
@@ -631,20 +634,22 @@ class TableServer {
         if (!Number.isInteger(n) || n !== s.tipN + 1) throw new TableError('tip', 'stale tip number');
         // [TIP_HOUSE_0_10_12] 좌석표에 팁 금액이 있으면 그 금액(원화 방 1,000원)이고 칩은 본사로 — 받는 사람에게는 연출만
         const house = room.rules.tip > 0;
-        const amount = house ? room.rules.tip : room.rules.bb;
+        // [TIP_FREE_0_10_88] 받는 회원에게 가는 팁 한 개 금액 — 좌석표 tipGive(원화 방 1,000원, 콘솔이 정함), 없으면 예전처럼 BB
+        const amount = house ? room.rules.tip : (room.rules.tipGive > 0 ? room.rules.tipGive : room.rules.bb);
         let ok = false;
         try { ok = !!s.sigJwk && C.verify(C.importPublicJwk(s.sigJwk), C.msgTip(room.tableId, s.odcId, n, to.seat, type, amount), m.sig); } catch (_e) { ok = false; }
         if (!ok) throw new TableError('tip', 'bad tip signature');   // 'auth' 가 아니다 — 좌석 토큰은 멀쩡하다
         const now = this.clock.now();
         if (now - s.tipAt < TIP_COOLDOWN_MS) throw new TableError('rate', 'too fast');
         // 지금 가진 칩 — 판에 든 좌석은 판 안의 스택. 이미 예약한 팁까지 더해 본다(같은 칩을 두 번 약속하지 않는다)
-        const p = h.seats.includes(s.seat) ? this._core(h).seats.get(s.seat) : null;
+        const p = h && h.seats.includes(s.seat) ? this._core(h).seats.get(s.seat) : null;
         const live = p ? p.stack : s.stack;
         const queued = s.tips.reduce((a, x) => a + x.amount, 0);
         if (live < round3(queued + amount)) throw new TableError('tip', 'not enough chips');
         s.tipN = n; s.tipAt = now;
         s.tips.push({ to, toSeat: to.seat, type, amount, n, sig: String(m.sig), house });
-        this._broadcast(room, 'tip', { from: s.seat, to: to.seat, type, amount, queued: true });
+        this._broadcast(room, 'tip', { from: s.seat, to: to.seat, type, amount, queued: !!h });
+        if (!h) this._settleTips(room);   // [TIP_FREE_0_10_88] 판 사이 — 칩이 판에 묶여 있지 않으니 바로 옮긴다
         return { ok: true, n };
     }
 
@@ -830,6 +835,81 @@ class TableServer {
         this._broadcast(room, 'stakes', { sb: o.sb, bb: o.bb, cap: o.cap, unit: room.rules.unit || 0, prev });
         this._rearmGate(room);   // 준비를 모두 풀고(카운트다운도 멈춤) 대기실을 다시 알린다
         return { found: true, applied: true };
+    }
+
+    /**
+     * [ROOM_SIZE_0_10_89] 방장 「인원 바꾸기」 9 ↔ 11(콘솔 서명). 판이 돌고 있으면 「이번 판이 끝나면 다음 판부터 N인」을 알리고,
+     *   판이 끝나 결과 연출이 지나간 순간(_afterHand 타이머) 자리를 옮긴다 — 게임은 멈추지 않는다(대기실·준비 다시 누르기 없음).
+     *   판이 없으면(결과 연출 중이 아니면) 바로. 칩·카드·앉은 순서·딜러 차례는 그대로이고 자리 번호만 새 배치로(sizeMap).
+     *   줄이기(11→9)는 앉은 자리(올인으로 잡아 둔 자리 포함)가 새 인원 이하일 때만, 기다리는 동안은 새 인원까지만 앉는다.
+     *   지금 인원으로 다시 보내면 기다리던 변경을 취소한다
+     */
+    setSize(order) {
+        const o = verifySize(order, this.consoleKey, this.clock.now());
+        const room = this.rooms.get(o.roomId);
+        if (!room) return { found: false };
+        const cur = room.rules.maxPlayers;
+        if (o.size === cur) {
+            if (!room.sizeNext) return { found: true, applied: true, same: true };
+            room.sizeNext = 0;
+            this._broadcast(room, 'resize', { cancelled: true, size: cur });
+            return { found: true, applied: false, cancelled: true };
+        }
+        if (o.prev !== cur) throw new TableError('size', 'table size changed — reload');
+        if (room.closing) throw new TableError('closed', 'table is closing');
+        if ((room.rules.game === 'plo5' && o.size > 8) || ![9, 11].includes(cur)) throw new TableError('size', 'this table size cannot change');
+        const used = room.seats.filter(Boolean).length;
+        if (used > o.size) throw new TableError('size', `too many seated (${used}) for ${o.size} seats`);
+        if (room.sizeNext === o.size) return { found: true, applied: false, pending: true };
+        room.sizeNext = o.size;
+        const wait = room.hand ? -1 : Math.max(0, (room.resumeAt || 0) - this.clock.now());
+        if (wait === 0) { this._applySize(room); return { found: true, applied: true }; }
+        // 판이 끝나면 _afterHand 가, 결과 연출 중이면 연출이 끝날 때 옮긴다
+        if (wait > 0) this.clock.setTimeout(() => { if (room.sizeNext && !room.hand) this._applySize(room); }, wait);
+        this._broadcast(room, 'resize', { pending: true, size: o.size, prev: cur });
+        return { found: true, applied: false, pending: true };
+    }
+
+    _applySize(room) {
+        const size = room.sizeNext, prev = room.rules.maxPlayers;
+        room.sizeNext = 0;
+        if (!size || size === prev || room.hand || room.closing) return false;
+        const occupied = [];
+        room.seats.forEach((x, i) => { if (x) occupied.push(i); });
+        if (occupied.length > size) {   // 기다리는 사이 앉은 사람이 늘었다(막아 두었지만 혹시) — 이번 변경은 하지 않는다
+            this._broadcast(room, 'resize', { failed: true, size: prev, want: size });
+            return false;
+        }
+        const map = sizeMap(occupied, prev, size);
+        const seats = new Array(size).fill(null);
+        for (const i of occupied) {
+            const s = room.seats[i], to = map[i];
+            seats[to] = s;
+            s.seat = to;
+            this.tokens.set(s.token, { room, seat: to });
+            for (const x of s.tips || []) if (Number.isInteger(x.toSeat) && map[x.toSeat] !== undefined) x.toSeat = map[x.toSeat];
+        }
+        // 딜러 차례 — 다음 판 딜러는 「지난 딜러 다음 사람」이다. 지난 딜러 자리가 비었으면 그다음 사람 바로 앞으로
+        if (room.dealer !== null && room.dealer !== undefined) {
+            if (map[room.dealer] !== undefined) room.dealer = map[room.dealer];
+            else if (occupied.length) {
+                const nxt = occupied.find((i) => i > room.dealer) ?? occupied[0];
+                room.dealer = (map[nxt] - 1 + size) % size;
+            } else room.dealer = null;
+        }
+        room.seats = seats;
+        room.rules = { ...room.rules, maxPlayers: size };
+        room.showable = null;   // 지난 판 카드 보여 주기는 결과 연출과 함께 끝났다
+        const moves = occupied.map((i) => [i, map[i]]);
+        if (this.store) {
+            // 'prev' 는 사슬 칸(앞 줄 해시)이라 옛 인원은 from 으로
+            try { this.store.appendEvent('size', { roomId: room.id, tableId: room.tableId, size, from: prev, moves }); }
+            catch (e) { console.error('[TABLE] size log failed:', e && e.message); }
+        }
+        this._broadcast(room, 'resize', { size, prev, moves, seats: seats.map((x) => (x ? this._publicSeat(room, x) : null)) });
+        for (const s of seats) if (s) this._send(s, 'moved', { seat: s.seat });
+        if (room.gate) this._broadcastGate(room);
+        return true;
     }
 
     /** [AVATAR_LIVE_0_10_32] 게임 중 프로필 그림 바꾸기(콘솔 서명) — 그 좌석표로 앉은 자리 그림만 바꾸고 모두에게 알린다 */
@@ -1446,7 +1526,8 @@ class TableServer {
         if (room.stopNext) this._stopNow(room, pause);   // [STOP_NEXT_0_10_69] 방장이 정한 「이 판 뒤 종료」
         else if (ss && ss.finalLeft === 0 && ss.finalNo > 0) this._endSession(room, pause);
         else if (!room.gate && this._gatePlayers(room).length < 2) this._rearmGate(room, pause);
-        this.clock.setTimeout(() => this._maybeStart(room), pause);
+        // [ROOM_SIZE_0_10_89] 인원 바꾸기를 기다리는 중이면 결과 연출이 끝난 그때(다음 판 직전) 자리를 옮긴다
+        this.clock.setTimeout(() => { if (room.sizeNext) this._applySize(room); this._maybeStart(room); }, pause);
     }
 
     /**
@@ -1572,7 +1653,7 @@ class TableServer {
     snapshot(room, s) {
         const h = room.hand;
         return {
-            room: { id: room.id, name: room.rules.name, game: room.rules.game || 'holdem', sb: room.rules.sb, bb: room.rules.bb, maxPlayers: room.rules.maxPlayers, rake: room.rules.rake, turnSec: room.rules.turnSec, endsAt: room.rules.endsAt, sessionMin: room.rules.sessionMin || 0, tip: room.rules.tip || 0 },
+            room: { id: room.id, name: room.rules.name, game: room.rules.game || 'holdem', sb: room.rules.sb, bb: room.rules.bb, maxPlayers: room.rules.maxPlayers, rake: room.rules.rake, turnSec: room.rules.turnSec, endsAt: room.rules.endsAt, sessionMin: room.rules.sessionMin || 0, tip: room.rules.tip || 0, tipGive: room.rules.tipGive || 0, sizeNext: room.sizeNext || 0 },
             tableId: room.tableId, seedCommit: room.seedCommit, engine: this.engine.call('info').keys,
             me: s && { seat: s.seat, odcId: s.odcId, nickname: s.nickname, stack: s.stack, buyIn: s.buyIn, unit: s.unit, bi: s.bi || 0, rebuy: s.rebuy, currency: s.currency, display: s.display, keys: s.keys, sitout: s.sitout, ...(s.bombOut ? { bombOut: true } : {}), awayUntil: s.sitout ? (s.awayUntil || 0) : 0, timeBank: s.timeBank, tipN: s.tipN, darkNext: s.darkNext, ready: !!s.ready, choosing: !!s.choosing },
             seats: room.seats.map((x) => (x ? this._publicSeat(room, x) : null)),
@@ -1582,12 +1663,35 @@ class TableServer {
             gate: this._gateInfo(room), session: this._sessionInfo(room),   // [READY_SESSION_0_10_6]
             bombVote: s && room.session && room.session.vote ? room.session.vote.votes.get(s.odcId) || null : null,   // [BOMB_POT_0_10_31] 내 표만
             watch: this._watchInfo(room),   // [WATCH_0_10_20] 지금 관전 중인 방장
+            watchList: this._watchList(room),   // [WATCH_LIST_ALL_0_10_87] 관전 중인 사람 이름 — 앉은 회원도
         };
     }
 }
 
-function sameRules(a, b) {
-    return (a.game || 'holdem') === (b.game || 'holdem') && a.sb === b.sb && a.bb === b.bb && a.maxPlayers === b.maxPlayers && a.rake.percent === b.rake.percent && a.rake.minPot === b.rake.minPot && (a.rake.unit || 0) === (b.rake.unit || 0) && (a.rake.cap || 0) === (b.rake.cap || 0);   // [TURN15_0_10_29] 차례 시간은 비교하지 않는다 — 열린 테이블은 처음 시간 그대로, 새 테이블부터 새 시간(콘솔이 기본값을 바꿔도 앉는 길이 막히지 않게)
+/**
+ * [ROOM_SIZE_0_10_89] 인원을 바꿀 때 자리 번호 옮기기 — { 옛 자리: 새 자리 }. 앉은 순서(시계 방향)는 언제나 그대로다.
+ *   9 → 11: 9인 배치의 각 자리를 11인 배치에서 같은 곳으로(화면 ROLE_11 과 같은 짝) — 새 빈자리 두 곳(3·9)이 생긴다.
+ *   11 → 9: 앉은 자리만 11인 배치의 같은 곳(ROLE_11)으로, 겹치거나 넘치면 순서를 지키며 가장 가까운 자리로 민다
+ */
+const ROLE_11 = [0, 1, 2, 2, 3, 4, 5, 6, 7, 7, 8];
+const GROW_9_11 = [0, 1, 2, 4, 5, 6, 7, 8, 10];
+function sizeMap(occupied, from, to) {
+    const map = {};
+    if (from === 9 && to === 11) { for (let i = 0; i < 9; i++) map[i] = GROW_9_11[i]; return map; }
+    const pref = (i) => (from === 11 && to === 9 ? ROLE_11[i] : Math.min(to - 1, Math.round(i * (to - 1) / Math.max(1, from - 1))));
+    const list = [...occupied].sort((a, b) => a - b), a = list.map(pref), n = list.length;
+    for (let j = 1; j < n; j++) a[j] = Math.max(a[j], a[j - 1] + 1);
+    for (let j = n - 1; j >= 0; j--) a[j] = Math.min(a[j], (j + 1 < n ? a[j + 1] - 1 : to - 1));
+    list.forEach((i, j) => { map[i] = a[j]; });
+    return map;
 }
 
-module.exports = { TableServer, TableError, TicketError };
+/**
+ * 좌석표 규칙이 테이블과 같은가. [ROOM_SIZE_0_10_89] 인원(maxPlayers)은 비교하지 않는다 — 방장이 인원을 바꾸면 테이블은 다음 판부터 새 인원이고,
+ *   그 사이·직후에 콘솔이 서명한 좌석표(옛 인원·새 인원)도 앉을 수 있어야 한다. 앉는 자리는 테이블 인원 안에서만(join). 새 테이블은 좌석표 인원으로 연다
+ */
+function sameRules(a, b) {
+    return (a.game || 'holdem') === (b.game || 'holdem') && a.sb === b.sb && a.bb === b.bb && a.rake.percent === b.rake.percent && a.rake.minPot === b.rake.minPot && (a.rake.unit || 0) === (b.rake.unit || 0) && (a.rake.cap || 0) === (b.rake.cap || 0);   // [TURN15_0_10_29] 차례 시간은 비교하지 않는다 — 열린 테이블은 처음 시간 그대로, 새 테이블부터 새 시간(콘솔이 기본값을 바꿔도 앉는 길이 막히지 않게)
+}
+
+module.exports = { TableServer, TableError, TicketError, sizeMap };

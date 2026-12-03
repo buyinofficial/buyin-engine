@@ -711,7 +711,6 @@ function listen() {
         //   (종전엔 카드가 깔리는 순간 말없이 풀려, 플랍에서 벳이 나와도 폴드되지 않았다)
         if (S.preCall && S.preCall.kind === 'checkfold' && S.preCall.handId === d.handId) S.preCall.stage = d.stage; else S.preCall = null;
         S.hand.board.push(...d.cards); S.hand.stage = d.stage; S.hand.currentBet = 0; clearBets(); play('board');   // [CHECK_FOLD_0_10_80] 새 라운드는 베팅 0 — 종전엔 지난 라운드 금액이 남아 플랍부터 예약 버튼이 「자동콜 2,000」·체크 흐림으로 나왔다   // [SFX_BOARD_WIN_2026_11_13] 플랍·턴·리버 — 나눠 주는 소리(card)와 따로
-        if (S.tipGift && d.stage === 'river') endTipPick();   // [TIP_TURN_0_10_11] 리버에서 닫는다
         render();
     });
     // [SHOW_CARDS_0_10_9] 폴드승한 사람이 보여 준 카드 — 판 시작 때 받은 카드 약속과 대조하고 그 자리에 앞면으로
@@ -754,7 +753,7 @@ function listen() {
     });
     on('moved', (d) => { if (S.me && Number.isInteger(d.seat)) S.me.seat = d.seat; });
     on('watch', (d) => { S.watchInfo = d || null; renderWatch(); });
-    on('watch-list', (d) => { S.watchList = (d && d.list) || []; renderWatch(); });   // [WATCH_LIST_0_10_78] 방장 관전 화면만 받는다 — 누가 관전 중인지   // [WATCH_0_10_20] 지금 관전 중인 방장
+    on('watch-list', (d) => { S.watchList = (d && d.list) || []; renderWatch(); });   // [WATCH_LIST_0_10_78] → [WATCH_LIST_ALL_0_10_87] 모두 받는다 — 누가 관전 중인지   // [WATCH_0_10_20] 지금 관전 중인 방장
     on('timebank', (d) => {
         if (d.seat === mySeat() && S.me) { S.me.timeBank = d.left; if (S.turn) S.tbUsed = S.turn.handId + ':' + S.turn.q; }
         floatTag(d.seat, '+' + Math.round(d.addedMs / 1000) + 's');
@@ -773,6 +772,23 @@ function listen() {
         S.room = { ...S.room, sb: d.sb, bb: d.bb, rake: { ...(S.room.rake || {}), ...(d.cap > 0 ? { cap: d.cap } : { cap: 0 }) }, ...(d.unit > 0 ? { unit: d.unit } : {}) };
         if (S.me && d.unit > 0) S.me.unit = d.unit;
         notice(t('stakesChanged').replace('{sb}', dmCur(d.sb)).replace('{bb}', dmCur(d.bb)), 7000);
+        render();
+    });
+    // [ROOM_SIZE_0_10_89] 방장 「인원 바꾸기」 9 ↔ 11 — 예약(이번 판이 끝나면) · 바뀜(결과 연출 뒤, 다음 판 직전) · 취소 · 못 함
+    on('resize', (d) => {
+        if (!d || !S.room) return;
+        if (d.cancelled || d.failed) { S.room = { ...S.room, sizeNext: 0 }; notice(t(d.failed ? 'sizeFail' : 'sizeOff'), 4500); render(); return; }
+        if (d.pending) { S.room = { ...S.room, sizeNext: d.size }; notice(t('sizeNext').replace('{n}', d.size), 7000); render(); return; }
+        const mv = new Map(d.moves || []);
+        S.room = { ...S.room, maxPlayers: d.size, sizeNext: 0 };
+        if (S.me && !S.watch && mv.has(S.me.seat)) S.me.seat = mv.get(S.me.seat);
+        if (Array.isArray(d.seats)) S.seats = d.seats;
+        // 판과 판 사이다 — 지난 판의 자리별 표시(말풍선·승자·쇼다운·불꽃)는 옛 자리 번호라 걷는다
+        S.hand = null; S.turn = null; S.sd = null; S.sdQ = []; S.reveal = {}; S.bubbles = {}; S.winners = null; S.pnlPx = {}; S.rbSeen = {};
+        for (const v of S.fire.values()) releaseVideo(v);
+        S.fire.clear();
+        layoutMode();   // 11석이면 위쪽 자르기가 다르다
+        notice(t('sizeDone').replace('{n}', d.size), 5000);
         render();
     });
     on('stopnext', (d) => { notice(t(d && d.done ? 'stopDone' : d && d.set ? 'stopSet' : 'stopOff'), 4500); });   // [STOP_NEXT_0_10_69]   // [BOMB_TEST_0_10_31] 방장 시험 — 다음 판 붐팟 1회
@@ -824,6 +840,7 @@ async function onSnapshot(d) {
         await sendEntropy(d.hand ? d.hand.nextSeedCommit : d.seedCommit);
     } else if (!S.guest) openHostPop(false);   // 바이인 신청 목록을 미리 띄워 둔다(숨긴 채) — 새 신청 수를 배지로
     S.live = true;   // 이제부터 오는 이벤트는 실시간 — 연출을 한다
+    if (d.room && d.room.sizeNext && d.room.sizeNext !== d.room.maxPlayers) notice(t('sizeNext').replace('{n}', d.room.sizeNext), 7000);   // [ROOM_SIZE_0_10_89] 들어와 보니 인원 바꾸기 예약 중
     // [VMARK_RESYNC] 이 브라우저에 남은 검증 예약을 로비에 한 번 더 보낸다 — 누른 순간 한 번만 보내면 로비 틀이 다 뜨기 전에
     // 테이블을 나가거나(휴대폰) 그때 로비가 옛 판이면 로비 쪽에 남지 않았다. 로비는 받은 것을 합치기만 한다(같은 값이면 그대로)
     if (!S.watch && Object.keys(vmarks()).length) setTimeout(() => toLobby({ src: 'buyin-tee', type: 'vmarks', marks: vmarks() }), 1500);
@@ -1546,9 +1563,9 @@ function renderWatch() {
         const n = (Number(w.n) || 0) + (Number(w.guests) || 0);
         pill.hidden = !(n > 0);
         if (n > 0) { $('.wp-t', pill).textContent = tn('watchCount', n); pill.title = tn('watchCount', n); }
-        // [WATCH_LIST_0_10_78] 방장(관전 화면)만 — 알약을 누르면 관전 중인 사람 이름 목록. 회원·코드 관전 화면은 숫자만
+        // [WATCH_LIST_0_10_78] 알약을 누르면 관전 중인 사람 이름 목록 — [WATCH_LIST_ALL_0_10_87] 방장만이던 것을 앉은 회원·코드 관전 회원도(누르면 열고 다시 누르면 닫힘)
         const nm = $('.wp-names', pill);
-        const list = S.watch && !S.guest && Array.isArray(S.watchList) ? S.watchList : null;
+        const list = Array.isArray(S.watchList) ? S.watchList : null;
         pill.classList.toggle('host-list', !!list && n > 0);
         if (nm) {
             if (list && n > 0) {
@@ -3772,7 +3789,7 @@ function openTipPick(anchorEl) {
     box.innerHTML = '';
     box.appendChild(el('div', 'tip-head', `<b>${esc(t('tipHint'))}</b><span>${esc(dmCur(tipAmount()))}</span>`));
     const grid = el('div', 'tip-grid');
-    const can = S.hand && ['preflop', 'flop', 'turn'].includes(S.hand.stage) && !S.winners;   // [TIP_TURN_0_10_11] 리버부터 막는다
+    const can = !!S.me;   // [TIP_FREE_0_10_88] 판 어느 때나·판 사이에도(종전 턴까지)
     for (const id of GIFTS) {
         const b = el('button', '', `<img alt="" src="${ASSET}tip/${id}.png${AV}"><small>${esc(t('gift_' + id))}</small>`);
         b.type = 'button'; b.dataset.gift = id; b.disabled = !can;
@@ -3798,7 +3815,8 @@ function endTipPick() {
 }
 
 /** [TIP_HOUSE_0_10_12] 팁 한 개 — 좌석표의 tip(원화 방 1,000원, 본사로), 없으면 예전처럼 BB */
-function tipAmount() { return S.room && S.room.tip > 0 ? S.room.tip : (S.room ? S.room.bb : 0); }
+/** [TIP_FREE_0_10_88] 받는 회원에게 가는 팁 — 좌석표 tipGive(원화 방 1,000원), 없으면 BB */
+function tipAmount() { return S.room && S.room.tip > 0 ? S.room.tip : S.room && S.room.tipGive > 0 ? S.room.tipGive : (S.room ? S.room.bb : 0); }
 async function sendTip(seat, gift) {
     const to = S.seats[seat];
     if (!to || !S.keys || !S.me || !S.room) return;

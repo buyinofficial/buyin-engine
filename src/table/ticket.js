@@ -6,7 +6,7 @@
  *
  * 본문 {
  *   v: 1, tid: 좌석표 번호(한 번만 쓴다), exp: 만료(ms),
- *   room: { id, name, sb, bb, maxPlayers, rake: { percent, minPot, unit? }, turnSec, endsAt, sessionMin?, unit?, tip?, game? },
+ *   room: { id, name, sb, bb, maxPlayers, rake: { percent, minPot, unit? }, turnSec, endsAt, sessionMin?, unit?, tip?, tipGive?, game? },
  *         game  (선택) [OMAHA_0_10_23] holdem(기본) · plo4 · plo5 — 오마하는 팟 리밋, 족보는 홀 2 + 보드 3. plo5 는 카드 수 때문에 8인까지
  *         rake.unit (선택) 칩 최소 단위 1 — 원화 방. 블라인드·바이인이 정수여야 하고, 레이크·나눠 갖는 팟을 1 단위로 버린다 [CHIP_UNIT_0_10_6]
  *         sessionMin (선택) 방 게임 시간(분, 0~720) — 모두 준비하면 첫 판부터 재고, 끝나면 마지막 3판 뒤 준비 대기로 돌아간다.
@@ -75,6 +75,8 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
         unit: money(Number(r.unit)) ? Number(r.unit) : 0,
         // [TIP_HOUSE_0_10_12] 팁 한 개 금액(칩) — 있으면 팁은 받는 사람이 아니라 본사로 간다(콘솔이 정한 값: 원화 방 1,000, USDT 방은 그만큼). 없으면 예전처럼 BB·받는 사람
         tip: money(Number(r.tip)) ? Number(r.tip) : 0,
+        // [TIP_FREE_0_10_88] 받는 회원에게 가는 팁 한 개 금액(칩) — 콘솔이 정한 값(원화 방 1,000, USDT 방은 1,000원만큼). 없으면 BB
+        tipGive: money(Number(r.tipGive)) ? Number(r.tipGive) : 0,
         game: ['plo4', 'plo5'].includes(String(r.game || '')) ? String(r.game) : 'holdem',   // [OMAHA_0_10_23]
     };
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(room.id)) throw new TicketError('bad room id');
@@ -98,6 +100,7 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
     // [CHIP_UNIT_0_10_6] 칩 단위 1(원화 방) — 블라인드·바이인이 정수여야 스택이 언제나 정수로 남는다
     if (room.rake.unit === 1 && ![room.sb, room.bb, ...(watch ? [] : [buyIn])].every(Number.isInteger)) throw new TicketError('amounts must be whole chips in this table');
     if (room.rake.unit === 1 && room.tip && !Number.isInteger(room.tip)) throw new TicketError('tip must be whole chips in this table');
+    if (room.rake.unit === 1 && room.tipGive && !Number.isInteger(room.tipGive)) throw new TicketError('tip must be whole chips in this table');
     // 화면 표시용 환산(예: 칩은 USDT, 화면은 원화) — 게임·정산 금액에는 쓰지 않는다
     const d = p.display || {};
     const display = { currency: String(d.currency || p.currency || '').slice(0, 8), rate: Number(d.rate) > 0 && Number(d.rate) < 1e7 ? Number(d.rate) : 1 };
@@ -222,4 +225,23 @@ function verifyAvatar(order, consoleKey, now = Date.now()) {
     return { tid: String(p.tid), avatar };
 }
 
-module.exports = { verifyKick, verifyBombTest, verifyStopNext, verifyStakes, verifyAvatar, verifyTicket, signTicket, TicketError };
+/**
+ * [ROOM_SIZE_0_10_89] 방장 「인원 바꾸기」(9 ↔ 11) — 콘솔이 서명한 주문 { v:1, typ:'room-size', roomId, size, prev, exp }.
+ *   판이 진행 중이면 그 판이 끝난 뒤(결과 연출 뒤) 다음 판부터. 칩·카드·앉은 순서·딜러 차례는 그대로, 자리 번호만 새 배치로 옮긴다.
+ *   prev 는 지금 테이블 인원과 같아야 한다(낡은 주문 막음)
+ */
+function verifySize(order, consoleKey, now = Date.now()) {
+    const t = String(order || '');
+    const dot = t.indexOf('.');
+    if (!t || t.length > MAX_TICKET || dot <= 0) throw new TicketError('bad size order');
+    const body = t.slice(0, dot);
+    if (!C.verify(consoleKey, body, t.slice(dot + 1))) throw new TicketError('size order signature is not the console\'s');
+    let p;
+    try { p = b64uJson(body); } catch (_e) { throw new TicketError('bad size order'); }
+    if (!p || p.v !== 1 || p.typ !== 'room-size' || !/^[A-Za-z0-9_-]{1,32}$/.test(String(p.roomId || ''))) throw new TicketError('bad size order');
+    if (!(Number(p.exp) > now) || Number(p.exp) > now + 10 * 60 * 1000) throw new TicketError('size order expired');
+    if (![9, 11].includes(p.size) || ![9, 11].includes(p.prev)) throw new TicketError('bad table size');
+    return { roomId: String(p.roomId), size: p.size, prev: p.prev };
+}
+
+module.exports = { verifyKick, verifyBombTest, verifyStopNext, verifyStakes, verifySize, verifyAvatar, verifyTicket, signTicket, TicketError };

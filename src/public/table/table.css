@@ -2635,3 +2635,16 @@ body.watching #btn-vmark { display: none !important; }
 .mini.shown.big.om4, .mini.shown.big.om5, .mini.shown.big.flip.om4, .mini.shown.big.flip.om5 { translate: none; }
 .mini.shown.big.flip { animation: sd-big-flip .45s cubic-bezier(.2, .9, .3, 1.25) both; }   /* flip 은 translateX(-100%) 를 쓰므로 그것을 지키며 커진다 */
 @keyframes sd-big-flip { from { transform: translateX(-100%) scale(.5) translateY(-8px); opacity: .6; } to { transform: translateX(-100%); opacity: 1; } }
+
+/* [WATCH_TL_STACK_0_10_87] 모바일 왼쪽 위 — 게임 시간(타이머) 맨 위, 그 아래 관전 알약(운영 요청 12-02). 나가기 버튼이 보이면(관전 화면) 그 오른쪽 칸에 세로로.
+   게임 종류 딱지(PLO4·PLO5)는 타이머 옆 그대로 */
+#table.mobile .corner.tl { display: grid; grid-template-columns: auto auto auto; justify-content: start; justify-items: start; align-items: center; column-gap: 4px; row-gap: 4px; }
+#table.mobile .corner.tl > #btn-leave { grid-column: 1; grid-row: 1; }
+#table.mobile .corner.tl > #game-clock { grid-column: 2; grid-row: 1; }
+#table.mobile .corner.tl > #game-tag { grid-column: 3; grid-row: 1; }
+#table.mobile .corner.tl > #watch-pill { grid-column: 2 / span 2; grid-row: 2; align-self: start; }
+#table.mobile.pf-menu-on .corner.tl { grid-template-columns: 0 auto auto; column-gap: 0; }
+#table.mobile.pf-menu-on .corner.tl > #game-tag { margin-left: 4px; }
+#table.mobile .corner.tl:has(> #game-clock[hidden]) > #watch-pill { grid-column: 2; grid-row: 1; align-self: center; }   /* 게임 시간이 없는 방은 관전 알약이 첫 줄 */
+/* [WATCH_LIST_ALL_0_10_87] 명단을 펼치면 왼쪽 위 묶음을 「관전 중」 띠(z 118)보다 위로 — 관전 화면에서 명단이 띠에 가렸다 */
+.corner.tl:has(#watch-pill.open) { z-index: 130; }

@@ -164,6 +164,14 @@ function tableRoutes(tables) {
             }, () => json(res, 400, { ok: false, error: 'bad json' }));
             return true;
         }
+        if (req.method === 'POST' && p === '/table/size') {   // [ROOM_SIZE_0_10_89] 방장 「인원 바꾸기」 9 ↔ 11 — 판이 끝나면 다음 판부터(콘솔 서명)
+            readJson(req).then((m) => {
+                if (!tables) return json(res, 503, { ok: false, code: 'off', error: 'table server is not enabled on this engine' });
+                if (!KICK_LIMIT.take()) return json(res, 429, { ok: false, code: 'rate', error: 'too many requests' });
+                try { return json(res, 200, { ok: true, ...tables.setSize(m && m.order) }); } catch (e) { return json(res, 400, { ok: false, code: e.code || 'error', error: e.message }); }
+            }, () => json(res, 400, { ok: false, error: 'bad json' }));
+            return true;
+        }
         if (req.method === 'POST' && p === '/table/stop-next') {   // [STOP_NEXT_0_10_69] 방장 「다음 판 뒤 게임 종료 · 모두 대기」(콘솔 서명)
             readJson(req).then((m) => {
                 if (!tables) return json(res, 503, { ok: false, code: 'off', error: 'table server is not enabled on this engine' });

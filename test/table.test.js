@@ -488,7 +488,7 @@ test('테이블: 이모티콘·채팅 — 같은 방 좌석에만 전달, 목록
     assert.ok(!JSON.stringify(env.store.range(0, 1e9)).includes('안녕'), '기록 사슬에 남지 않는다');
 });
 
-test('테이블: 팁 — 본인 서명·번호 필수, 프리플랍에서만, BB 1개, 판이 끝난 뒤 옮김(사슬에 서명째 남음), 방 전체 돈은 그대로', () => {
+test('테이블: 팁 — 본인 서명·번호 필수, 판 어느 때나, BB 1개(tipGive 없을 때), 판이 끝난 뒤 옮김(사슬에 서명째 남음), 방 전체 돈은 그대로', () => {
     const env = setup(3);
     const { server, clock, players } = env;
     clock.advance(5000);
@@ -520,10 +520,30 @@ test('테이블: 팁 — 본인 서명·번호 필수, 프리플랍에서만, BB
     const rake = env.out.filter((x) => x.kind === 'hand-record').reduce((x, r) => x + ((r.record.result.rake && r.record.result.rake.totalRake) || 0), 0);
     const after = room.seats.filter(Boolean).reduce((x, s) => x + s.stack, 0);
     assert.ok(Math.abs(before - rake - after) < 1e-6, '방 전체 돈 = 이전 − 레이크');
-    // [TIP_TURN_0_10_11] 리버에서는 거절(프리플랍·플랍·턴은 된다)
+    // [TIP_FREE_0_10_88] 리버에서도 된다(종전 [TIP_TURN_0_10_11] 거절), 간격은 0.5초뿐
     waitHand(clock, () => server.rooms.get('r1'));
-    if (room.hand) { room.hand.stage = 'river'; clock.advance(3100); assert.throws(() => server.command(a.token, { type: 'tip', to: b.seat, gift: 'kiss', n: 2, sig: sign(a, 2, b, 'kiss', 2) }), /river/);
-        room.hand.stage = 'turn'; server.command(a.token, { type: 'tip', to: b.seat, gift: 'kiss', n: 2, sig: sign(a, 2, b, 'kiss', 2) }); }
+    if (room.hand) { room.hand.stage = 'river'; clock.advance(600); assert.ok(server.command(a.token, { type: 'tip', to: b.seat, gift: 'kiss', n: 2, sig: sign(a, 2, b, 'kiss', 2) }).ok, '리버에서도 보낸다');
+        clock.advance(600); assert.ok(server.command(a.token, { type: 'tip', to: b.seat, gift: 'flower', n: 3, sig: sign(a, 3, b, 'flower', 2) }).ok, '한 라운드에 여러 번'); }
+});
+
+test('테이블: 팁 [TIP_FREE_0_10_88] — 좌석표 tipGive 금액이 받는 회원에게, 판이 없으면 바로 옮김, 방 전체 돈 그대로', () => {
+    const env = setupManual(2, { tipGive: 1.5 });
+    const { server, clock, players } = env;
+    const room = server.rooms.get('r1');
+    const [a, b] = players;
+    clock.advance(1000);
+    assert.ok(!room.hand, '준비 전 — 판 없음');
+    const sign = (n, amount) => C.sign(a.sig.privateKey, C.msgTip(room.tableId, a.odcId, n, b.seat, 'flower', amount));
+    assert.throws(() => server.command(a.token, { type: 'tip', to: b.seat, gift: 'flower', n: 1, sig: sign(1, 2) }), /bad tip signature/, 'BB 로 서명하면 거절 — 금액은 좌석표 tipGive');
+    const sa = room.seats[a.seat].stack, sb = room.seats[b.seat].stack;
+    assert.ok(server.command(a.token, { type: 'tip', to: b.seat, gift: 'flower', n: 1, sig: sign(1, 1.5) }).ok);
+    const done = b.events.find(([ev]) => ev === 'tip-done');
+    assert.ok(done && !done[1].house && done[1].amount === 1.5, '판이 없으면 바로 전달');
+    assert.strictEqual(room.seats[a.seat].stack, sa - 1.5);
+    assert.strictEqual(room.seats[b.seat].stack, sb + 1.5);
+    clock.advance(600);
+    assert.ok(server.command(a.token, { type: 'tip', to: b.seat, gift: 'kiss', n: 2, sig: C.sign(a.sig.privateKey, C.msgTip(room.tableId, a.odcId, 2, b.seat, 'kiss', 1.5)) }).ok, '횟수 제한 없음');
+    assert.strictEqual(room.seats[b.seat].stack, sb + 3);
 });
 
 test('테이블: 본사 팁 [TIP_HOUSE_0_10_12] — 좌석표 tip 금액(BB 아님)만 보낸 사람에게서 빠지고 받는 사람 칩은 그대로, 사슬에 house, 다시 떠도 같은 스택', () => {
@@ -1092,7 +1112,7 @@ test('[GUEST_WATCH_0_10_27] 방 코드 관전 회원 — 공개 이벤트만(봉
     assert.throws(() => server.command(j.token, { type: 'leave' }), /unknown token/, '앉으면 관전이 끝난다');
 });
 
-test('[WATCH_LIST_0_10_78] 누가 관전 중인지 — 방장 관전 화면만 이름 목록을 받고, 앉은 회원·코드 관전 회원은 숫자만', () => {
+test('[WATCH_LIST_ALL_0_10_87] 누가 관전 중인지 — 방장·코드 관전 회원·앉은 회원 모두 이름 목록을 받는다(카드·칩 없음)', () => {
     const env = setup(2);
     const { server, clock, players, consoleKeys } = env;
     const R = server.rooms.get('r1').rules;
@@ -1104,14 +1124,16 @@ test('[WATCH_LIST_0_10_78] 누가 관전 중인지 — 방장 관전 화면만 �
     assert.deepStrictEqual(snap.watchList.map((w) => w.nickname), ['N-host'], '방장 첫 화면에 목록');
     const g = server.join(ticket('g1', { watch: 2 }));
     const gEv = sub(g);
-    const last = () => JSON.parse(hostEv.filter((x) => x[0] === 'watch-list').pop()[1]).list;
-    assert.deepStrictEqual(last().map((w) => [w.nickname, w.guest]), [['N-host', false], ['N-g1', true]]);
-    assert.ok(!JSON.parse(gEv.find((x) => x[0] === 'snapshot')[1]).watchList, '코드 관전 회원 첫 화면엔 목록 없음');
-    assert.ok(!gEv.some((x) => x[0] === 'watch-list'), '코드 관전 회원은 목록을 받지 않는다');
-    assert.ok(!players.some((p) => p.events.some((x) => x[0] === 'watch-list')), '앉은 회원은 목록을 받지 않는다');
-    assert.ok(!players.some((p) => p.events.some((x) => x[0] === 'watch' && JSON.stringify(x[1]).includes('N-g1'))), '공개 watch 에 코드 관전 회원 이름 없음');
+    const lastOf = (ev) => { const d = ev.filter((x) => x[0] === 'watch-list').pop()[1]; return (typeof d === 'string' ? JSON.parse(d) : JSON.parse(JSON.stringify(d))).list; };
+    assert.deepStrictEqual(lastOf(hostEv).map((w) => [w.nickname, w.guest]), [['N-host', false], ['N-g1', true]]);
+    assert.deepStrictEqual(JSON.parse(gEv.find((x) => x[0] === 'snapshot')[1]).watchList.map((w) => w.nickname), ['N-host', 'N-g1'], '코드 관전 회원 첫 화면에도 목록');
+    for (const p of players) assert.deepStrictEqual(lastOf(p.events).map((w) => w.nickname), ['N-host', 'N-g1'], '앉은 회원도 목록을 받는다');
+    const pSnap = server.snapshot(server.rooms.get('r1'), server.rooms.get('r1').seats.find(Boolean));
+    assert.deepStrictEqual(pSnap.watchList.map((w) => w.nickname), ['N-host', 'N-g1'], '앉은 회원 첫 화면에도 목록');
+    assert.ok(lastOf(hostEv).every((w) => Object.keys(w).sort().join() === 'guest,nickname,since'), '이름·구분·들어온 시각만');
     server.command(g.token, { type: 'leave' });
-    assert.deepStrictEqual(last().map((w) => w.nickname), ['N-host'], '나가면 목록에서 빠진다');
+    assert.deepStrictEqual(lastOf(hostEv).map((w) => w.nickname), ['N-host'], '나가면 목록에서 빠진다');
+    assert.deepStrictEqual(lastOf(players[0].events).map((w) => w.nickname), ['N-host'], '앉은 회원 목록에서도 빠진다');
 });
 
 /**
@@ -1714,4 +1736,133 @@ test('[SESSION_LOG_0_10_45] 게임 시간 시작·끝을 사슬에 남긴다(시
     assert.deepStrictEqual(ev().map((e) => [e.event, e.reason || '']), [['start', ''], ['end', 'done']]);
     assert.ok(ev().every((e) => e.startedAt === st && e.minutes === 10 && e.roomId === 'r1' && e.tableId === room.tableId));
     assert.ok(!JSON.stringify(ev()).match(/"[2-9TJQKA][shdc]"/), '카드 없음');
+});
+
+// ------------------------------------------------------------ [ROOM_SIZE_0_10_89] 방장 「인원 바꾸기」 9 ↔ 11
+
+const { sizeMap } = require('../src/table/TableServer');
+/** 'moved' 를 받은 자리로 시험 회원의 자리를 맞춘다(브라우저 app.js 와 같이) */
+const syncSeats = (players) => { for (const p of players) { const m = lastOf(p, 'moved'); if (m) p.seat = m.seat; } };
+const sizeOrder = (env, o) => signTicket({ v: 1, typ: 'room-size', roomId: 'r1', exp: env.clock.now() + 60000, ...o }, env.consoleKeys.privateKey);
+/** 판을 끝까지 — 차례가 오면 체크(낼 돈이 있으면 콜) */
+function finishHand(env, room) {
+    const { server, clock, players } = env;
+    for (let g = 0; g < 200 && room.hand; g++) {
+        const h = room.hand;
+        if (h.toAct === null) { clock.advance(200); continue; }
+        syncSeats(players);
+        const p = players.find((x) => x.seat === h.toAct);
+        const tt = lastTurn(p);
+        const a = tt.toCall > 0 ? 'CALL' : 'CHECK';
+        assert.ok(server.command(p.token, { type: 'act', q: tt.q, action: a, amount: 0, sig: C.sign(p.sig.privateKey, C.msgAction(tt.handId, tt.q, a, 0)) }).ok);
+    }
+    assert.ok(!room.hand, 'hand ended');
+}
+const order = (room) => room.seats.map((x, i) => [i, x && x.odcId]).filter((x) => x[1]).map((x) => x[1]);
+const cyc = (a) => { const i = a.indexOf([...a].sort()[0]); return [...a.slice(i), ...a.slice(0, i)].join(','); };
+
+test('[ROOM_SIZE_0_10_89] sizeMap — 앉은 순서 그대로, 새 인원 안에서 겹치지 않는다', () => {
+    const m = sizeMap([0, 1, 2, 3, 4, 5, 6, 7, 8], 9, 11);
+    assert.deepStrictEqual(Object.values(m), [0, 1, 2, 4, 5, 6, 7, 8, 10]);
+    for (const occ of [[2, 3, 8, 9, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8, 9, 10], [3, 9], [10], [0, 2, 3, 9, 10]]) {
+        const mm = sizeMap(occ, 11, 9), to = occ.map((i) => mm[i]);
+        assert.ok(to.every((x, j) => x >= 0 && x <= 8 && (j === 0 || x > to[j - 1])), `${occ} → ${to}`);
+    }
+    assert.deepStrictEqual(sizeMap([0, 4, 6], 11, 9), { 0: 0, 4: 3, 6: 5 }, '겹치지 않으면 같은 곳(ROLE_11)');
+});
+
+test('[ROOM_SIZE_0_10_89] 판 도중 9 → 11 — 이번 판이 끝나면 다음 판부터 11인, 대기실 없이 이어지고 칩·순서·딜러 차례 그대로', () => {
+    const env = setup(5, { sessionMin: 60 });
+    const { server, clock, players, out, engine } = env;
+    const room = server.rooms.get('r1');
+    assert.throws(() => server.setSize(signTicket({ v: 1, typ: 'room-size', roomId: 'r1', exp: clock.now() + 60000, size: 11, prev: 9 }, C.generateKeyPair().privateKey)), /signature/);
+    waitHand(clock, () => room);
+    assert.ok(room.hand && room.session);
+    assert.throws(() => server.setSize(sizeOrder(env, { size: 11, prev: 11 })), /size changed/, '낡은 주문');
+    assert.deepStrictEqual(server.setSize(sizeOrder(env, { size: 11, prev: 9 })), { found: true, applied: false, pending: true });
+    assert.ok(players[0].events.some((x) => x[0] === 'resize' && x[1].pending && x[1].size === 11), '「다음 판부터 11인」 알림');
+    assert.strictEqual(room.rules.maxPlayers, 9, '이번 판은 9인 그대로');
+    const seq0 = cyc(order(room));
+    finishHand(env, room);
+    const stacks = Object.fromEntries(room.seats.filter(Boolean).map((x) => [x.odcId, x.stack]));
+    const lastDealer = room.seats[room.dealer] && room.seats[room.dealer].odcId;
+    assert.ok(lastDealer);
+    waitHand(clock, () => room);
+    syncSeats(players);
+    assert.ok(room.hand, '다음 판이 바로 시작(대기실 없음)');
+    assert.ok(!room.gate);
+    assert.strictEqual(room.rules.maxPlayers, 11);
+    assert.strictEqual(room.seats.length, 11);
+    assert.strictEqual(cyc(order(room)), seq0, '시계 방향 앉은 순서 그대로');
+    for (const s of room.seats.filter(Boolean)) assert.strictEqual(s.stack, stacks[s.odcId], '칩 그대로(좌석 칩은 판이 끝날 때만 바뀐다)');
+    const ord = order(room), expDealer = ord[(ord.indexOf(lastDealer) + 1) % ord.length];
+    assert.strictEqual(room.seats[room.hand.dealer].odcId, expDealer, '딜러 차례는 지난 딜러 다음 사람');
+    for (const p of players) assert.strictEqual(room.seats[p.seat].odcId, p.odcId, '각자 옮긴 자리를 안다');
+    assert.ok(players[0].events.some((x) => x[0] === 'resize' && x[1].size === 11 && x[1].seats && x[1].seats.length === 11));
+    assert.strictEqual(out.filter((x) => x.kind === 'settle').length, 0, '정산 없음');
+    const line = env.store.range(0, 1e9).find((e) => e.kind === 'size');
+    assert.ok(line && line.size === 11 && line.from === 9 && line.moves.length === 5, '사슬에 남는다');
+    assert.deepStrictEqual(verifyChain(env.store.range(0, 1e9)), []);
+    // 옛 인원(9) 좌석표·새 인원(11) 좌석표 모두 앉는다 — 자리는 테이블 안에서
+    const tk = (rules, i, seat) => signTicket({ v: 1, tid: 'tidz_' + i + '_' + crypto.randomBytes(4).toString('hex'), exp: clock.now() + 60000, room: rules, ...(seat !== undefined ? {} : {}),
+        player: { sessionId: 'sessz' + i + crypto.randomBytes(4).toString('hex'), odcId: 'z' + i, nickname: 'Z' + i, ...(seat !== undefined ? { seat } : {}) }, currency: 'USDT', buyIn: 200 }, consoleKeys(env));
+    const j1 = server.join(tk({ ...room.rules, maxPlayers: 9 }, 1));
+    assert.ok(j1.token && j1.seat < 11);
+    const j2 = server.join(tk({ ...room.rules }, 2, 9));
+    assert.ok(j2.token);
+    server.command(j1.token, { type: 'leave' }); server.command(j2.token, { type: 'leave' });
+    // 몇 판 더 — 판 기록 검증
+    for (let g = 0; g < 4; g++) { finishHand(env, room); waitHand(clock, () => room); syncSeats(players); }
+    for (const r of out.filter((x) => x.kind === 'hand-record')) assert.deepStrictEqual(verifyRecord(r.record, r.sig, engine.call('info').keys.sig).errors, []);
+    // 11 → 9 — 다시 판 도중 예약, 판이 끝나면 9인
+    assert.ok(room.hand);
+    const r9 = server.setSize(sizeOrder(env, { size: 9, prev: 11 }));
+    assert.ok(r9.pending);
+    const seq1 = cyc(order(room));
+    finishHand(env, room); waitHand(clock, () => room); syncSeats(players);
+    assert.strictEqual(room.rules.maxPlayers, 9); assert.strictEqual(room.seats.length, 9);
+    assert.strictEqual(cyc(order(room)), seq1);
+    assert.ok(room.hand && !room.gate, '끊기지 않는다');
+    finishHand(env, room);
+    for (const r of out.filter((x) => x.kind === 'hand-record')) assert.deepStrictEqual(verifyRecord(r.record, r.sig, engine.call('info').keys.sig).errors, []);
+});
+
+function consoleKeys(env) { return env.consoleKeys.privateKey; }
+
+test('[ROOM_SIZE_0_10_89] 대기실(판 없음)이면 바로 바뀌고, 옮긴 자리의 토큰으로 그대로 명령이 된다', () => {
+    const env = setupManual(4, { maxPlayers: 11 });
+    const { server, players } = env;
+    const room = server.rooms.get('r1');
+    assert.ok(room.gate && !room.hand);
+    // 자리를 벌려 둔다(0·3·9·10) — 11인 배치에서 겹치는 곳(2·3, 7·8·9)을 일부러
+    const spots = [0, 3, 9, 10], objs = room.seats.filter(Boolean);
+    room.seats.fill(null);
+    objs.forEach((s, k) => { s.seat = spots[k]; room.seats[spots[k]] = s; server.tokens.set(s.token, { room, seat: spots[k] }); });
+    for (const p of players) p.seat = room.seats.find((x) => x && x.odcId === p.odcId).seat;
+    const seq = cyc(order(room));
+    assert.deepStrictEqual(server.setSize(sizeOrder(env, { size: 9, prev: 11 })), { found: true, applied: true }, '판이 없으면 바로');
+    assert.strictEqual(room.seats.length, 9);
+    assert.strictEqual(cyc(order(room)), seq, '앉은 순서 그대로');
+    syncSeats(players);
+    for (const p of players) { assert.strictEqual(room.seats[p.seat].odcId, p.odcId); assert.ok(ready(env, p).ok, '옮긴 자리의 토큰으로 명령이 된다'); }
+    assert.deepStrictEqual(server.setSize(sizeOrder(env, { size: 11, prev: 9 })), { found: true, applied: true });
+    assert.strictEqual(room.seats.length, 11);
+    assert.strictEqual(cyc(order(room)), seq);
+});
+
+test('[ROOM_SIZE_0_10_89] 11 → 9 거절(10명) · 기다리는 동안 새 인원까지만 · 같은 인원으로 다시 보내면 취소', () => {
+    const env = setup(10, { maxPlayers: 11 });
+    const { server, clock } = env;
+    const room = server.rooms.get('r1');
+    assert.throws(() => server.setSize(sizeOrder(env, { size: 9, prev: 11 })), /too many seated/);
+    const env2 = setup(8, { maxPlayers: 11 });
+    const room2 = env2.server.rooms.get('r1');
+    waitHand(env2.clock, () => room2);
+    assert.ok(room2.hand);
+    assert.ok(env2.server.setSize(sizeOrder(env2, { size: 9, prev: 11 })).pending);
+    env2.players.push(client(env2.server, env2.ticket(20)));   // 9번째는 앉는다
+    assert.throws(() => client(env2.server, env2.ticket(21)), /full/, '10번째는 못 앉는다(9인으로 줄 예정)');
+    assert.deepStrictEqual(env2.server.setSize(sizeOrder(env2, { size: 11, prev: 11 })), { found: true, applied: false, cancelled: true });
+    assert.ok(!room2.sizeNext);
+    void clock; void room;
 });

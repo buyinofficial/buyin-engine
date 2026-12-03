@@ -219,7 +219,7 @@ class RecordStore {
     /** 테이블 서버 사건 — 'seat-in'(좌석표로 앉음), 'settle'(정산서), 'tip'(보낸 사람 서명이 붙은 팁, 판과 판 사이에 옮김).
      *  판 기록과 같은 사슬에 남아 재시작 뒤에도 돈이 정산된다 */
     appendEvent(kind, body) {
-        if (!['seat-in', 'settle', 'tip', 'topup-ask', 'topup', 'session', 'stakes'].includes(kind)) throw new Error('unknown event kind');   // [TOPUP_0_10_30] 게임 중 추가 바이인(받음·칩에 넣음) · [SESSION_LOG_0_10_45] 게임 시간 시작·끝(시각만) · [ROOM_STAKES_0_10_79] 대기실에서 바뀐 판돈(SB·BB·상한)
+        if (!['seat-in', 'settle', 'tip', 'topup-ask', 'topup', 'session', 'stakes', 'size'].includes(kind)) throw new Error('unknown event kind');   // [TOPUP_0_10_30] 게임 중 추가 바이인(받음·칩에 넣음) · [SESSION_LOG_0_10_45] 게임 시간 시작·끝(시각만) · [ROOM_STAKES_0_10_79] 대기실에서 바뀐 판돈(SB·BB·상한) · [ROOM_SIZE_0_10_89] 판과 판 사이에 바뀐 인원(9 ↔ 11)과 자리 옮김
         return this._append({ kind, at: Date.now(), ...body });
     }
 
