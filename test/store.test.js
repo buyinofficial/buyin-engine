@@ -219,3 +219,15 @@ test('끝나지 않은 게임은 내 판 검증에서도 기록을 주지 않는
     const [c4] = mineResponse(fake, isOpen, 'someone', 'tB.1');
     assert.strictEqual(c4, 404, 'not your hand');
 });
+
+test('[EVENT_FIELDS_0_10_95] 판돈 바꾸기 사건이 사슬에 남는다 · 사슬 칸(prev 등)을 덮는 사건은 거절', () => {
+    const dir = tmpDir();
+    const store = new RecordStore(dir);
+    const e = store.appendEvent('stakes', { roomId: 'r1', tableId: 't1', sb: 2, bb: 4, cap: 20, was: { sb: 1, bb: 2, cap: 0 } });
+    assert.strictEqual(e.kind, 'stakes');
+    assert.deepStrictEqual(e.was, { sb: 1, bb: 2, cap: 0 });
+    assert.strictEqual(e.prev, GENESIS, '사슬 prev 그대로');
+    assert.throws(() => store.appendEvent('stakes', { roomId: 'r1', prev: { sb: 1, bb: 2 } }), /reserved/);
+    assert.throws(() => store.appendEvent('wash', { hash: 'x' }), /reserved/);
+    assert.doesNotThrow(() => new RecordStore(dir), '다시 열어도 사슬이 맞다');
+});

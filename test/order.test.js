@@ -66,7 +66,8 @@ test('차례 순서(strictOrder): 무작위 판 600개 — toAct 만 따라가�
             if (st === 'continue') {
                 const s = core.toAct(); assert.notStrictEqual(s, null, 'continue 인데 차례가 없다');
                 const p = core.seats.get(s); const need = core.currentBet - p.currentBet;
-                const choices = need > 0 ? ['FOLD', 'CALL', 'RAISE', 'ALL_IN'] : ['CHECK', 'BET', 'ALL_IN'];
+                let choices = need > 0 ? ['FOLD', 'CALL', 'RAISE', 'ALL_IN'] : ['CHECK', 'BET', 'ALL_IN'];
+                if (!core.canRaise(p)) choices = choices.filter((c) => c !== 'RAISE' && c !== 'BET');   // [SHORT_ALLIN_0_10_98]
                 const action = choices[rnd(choices.length)];
                 const amount = action === 'RAISE' || action === 'BET' ? core.calculateMinRaise() + rnd(10) : 0;
                 const r = engine.call('act', { handId: h.handId, entry: { k: 'act', seat: s, q, action, amount, sig: C.sign(ps[s].sig.privateKey, C.msgAction(h.handId, q, action, amount)) } });

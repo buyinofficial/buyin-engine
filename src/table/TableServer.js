@@ -22,6 +22,11 @@ const { verifyTicket, verifyKick, verifyBombTest, verifyStopNext, verifyStakes, 
 const { opening } = require('../cards');
 
 const START_DELAY_MS = 3000;       // 판과 판 사이
+// [AUTO_START_0_10_100] 대기실에서 이만큼 이상 준비하면 나머지가 준비하지 않아도 AUTO_START_MS 뒤 시작(사용자 요청 12-07 —
+//   게임 시간이 끝나고 몇 명이 준비를 누르지 않아 다음 게임이 시작되지 않았다). 준비하지 않은 자리도 판에 든다 —
+//   차례에 아무것도 안 하면 시간 초과(체크/폴드) → TIMEOUT_AWAY 번이면 자리 비움 → AWAY_MS 안에 안 돌아오면 정산하고 나간다
+const AUTO_START_READY = 6;
+const AUTO_START_MS = 30 * 1000;
 const RESULT_PAUSE_MS = 4000;      // 결과를 보여 주는 시간
 const PICK_SEAT_MS = 90 * 1000;    // [SEAT_CHOOSE_0_10_26] 자리를 고르지 않으면 지금 자리로
 
@@ -85,6 +90,10 @@ const RAISE_ADD_MS = 10 * 1000;
 const MAX_WATCHERS = 3;                  // [WATCH_0_10_20] 한 방 관전자(방장) 상한 — 한 방 방장은 최대 3명
 const MAX_GUESTS = 20;                   // [GUEST_WATCH_0_10_27] 한 방 관전 회원(보기만) 상한 — 방장 관전 자리와 따로 센다
 const WATCH_GONE_MS = 2 * 60 * 1000;     // 관전 화면 연결이 모두 끊긴 뒤 이 시간이 지나면 관전 토큰을 지운다
+const WASH_NUM = 2, WASH_DEN = 3;          // [WASH_0_10_94] 워싱 — 칩의 2/3(66%, 300만 → 200만)
+const SNG_GONE_TURN_MS = 5000;           // [SNG_0_10_92] 싯앤고 — 화면이 끊긴 자리 차례는 5초만 기다린다(자리 비움이 없어 블라인드·체크/폴드로 계속 돈다)
+const SNG_CLOSE_MS = 15 * 1000;          // [SNG_0_10_92] 우승 연출을 보여 준 뒤 테이블을 닫는다
+const SNG_NO_START_MS = 10 * 60 * 1000;  // [SNG_0_10_92] 시작 시각이 지나도 2명이 안 모이면 이만큼 뒤 취소(결과 cancelled)
 const MAX_CLIENTS_PER_SEAT = 3;          // 한 좌석에 붙는 이벤트 연결 상한(탭 여러 개 정도)   // 연결이 끊긴 뒤 이 시간 안에 다시 붙지 않으면 탈락(배포 설정 TEE_DISCONNECT_GRACE_MS)
 
 class TableError extends Error {
@@ -145,6 +154,9 @@ class TableServer {
             } else if (e.kind === 'topup') {        // 판이 끝나 칩에 들어갔다
                 const x = open.get(e.sessionId);
                 if (x && x.pend.has(e.tid)) { x.pend.delete(e.tid); x.stack = round3(x.stack + e.amount); }
+            } else if (e.kind === 'wash' && e.note) {   // [WASH_0_10_94] 판 사이에 뺀 칩 — 이미 엔진 서명 정산서로 나갔다
+                const x = open.get(e.note.sessionId);
+                if (x) x.stack = round3(x.stack - e.note.amount);
             } else if (e.kind === 'tip') {
                 const a = open.get(e.fromSession), b = open.get(e.toSession);
                 if (e.house) { if (a) a.stack = round3(a.stack - e.amount); }   // [TIP_HOUSE_0_10_12] 본사 팁 — 보낸 사람만
@@ -169,7 +181,7 @@ class TableServer {
                 x.stack = round3(x.stack + a.amount);
             }
             this._settle({ roomId: e.roomId, tid: e.tid, sessionId, odcId: e.odcId, buyIn: e.buyIn, currency: e.currency || '',
-                cashOut: x.stack, rakePaid: x.rake, hands: x.hands, reason: 'engine-restart' });
+                cashOut: x.stack, rakePaid: x.rake, hands: x.hands, reason: 'engine-restart', ...(e.mode === 'sng' ? { mode: 'sng' } : {}) });   // [SNG_0_10_92] 싯앤고 칩은 돈이 아니다 — 콘솔은 돈을 움직이지 않는다
         }
     }
 
@@ -185,6 +197,7 @@ class TableServer {
         if (!room) room = this._openRoom(t.room);
         else if (!sameRules(room.rules, t.room)) throw new TableError('rules', 'ticket rules differ from the table');
         if (room.closing) throw new TableError('closed', 'table is closing');
+        if (room.rules.mode === 'sng') return this._sngJoin(room, t, auth);   // [SNG_0_10_92]
         // 같은 회원이 이미 앉아 있다 — 본인 키로 서명한 새 세션이면 기존 자리를 탈락시킨다(정산 뒤 다시 앉는다). 다른 키면 기존 자리에 아무 일도 없다
         const existing = room.seats.find((x) => x && x.odcId === t.player.odcId);
         // [REBUY_0_10_1] 칩 0 으로 정산하고 잡아 둔 자기 자리 — 새 좌석표(새 바이인)로 그 자리에 다시 앉는다
@@ -258,6 +271,7 @@ class TableServer {
     _topup(t, auth) {
         const room = this.rooms.get(t.room.id);
         if (!room) throw new TableError('topup', 'no such table');
+        if (room.rules.mode === 'sng') throw new TableError('sng', 'no top-up in a sit & go');   // [SNG_0_10_92]
         if (!sameRules(room.rules, t.room)) throw new TableError('rules', 'ticket rules differ from the table');
         const s = room.seats.find((x) => x && x.sessionId === t.player.sessionId && x.odcId === t.player.odcId);
         if (!s) throw new TableError('topup', 'not seated at this table');
@@ -327,6 +341,7 @@ class TableServer {
     _armGone(room, s) {
         if (s.goneTimer) this.clock.clearTimeout(s.goneTimer);
         if (s.held) { s.goneTimer = null; return; }   // [REBUY_0_10_1] 잡아 둔 자리는 HOLD_MS 로만 끝난다
+        if (room.rules.mode === 'sng') { s.goneTimer = null; return; }   // [SNG_0_10_92] 싯앤고 — 끊겨도 자리는 남는다(블라인드는 계속)
         s.goneTimer = this.clock.setTimeout(() => {
             s.goneTimer = null;
             if (room.seats[s.seat] === s && !s.clients.size && !s.leaving) this._leave(room, s, 'disconnected');
@@ -341,6 +356,10 @@ class TableServer {
             gate: true, session: null, sessionTimers: [],   // [READY_SESSION_0_10_6]
             watchers: new Map(),   // [WATCH_0_10_20] 관전 토큰 → 관전자
         };
+        if (rules.mode === 'sng') {   // [SNG_0_10_92] 대기실(준비 완료) 없음 — 시작 시각이 되면 시작
+            room.gate = false;
+            room.sng = { startedAt: 0, endedAt: 0, ended: false, players: new Map(), out: [], startTimer: null };
+        }
         this.rooms.set(room.id, room);
         return room;
     }
@@ -443,6 +462,10 @@ class TableServer {
         if (wt && wt.watch) return this._watchCommand(wt.room, wt.watch, msg || {});   // [WATCH_0_10_20]
         const { room, s } = this._auth(token);
         const m = msg || {};
+        // [SNG_0_10_92] 싯앤고 — 자리 비움·팁·붐팟·자리 바꾸기 없음
+        if (room.rules.mode === 'sng' && ['sitout', 'back', 'tip', 'bombvote', 'repick'].includes(m.type)) throw new TableError('sng', 'not in a sit & go');
+        // [BADUGI_0_10_96] 바둑이 — 붐팟·인더다크·게이지 자동 레이즈 없음 · [BD_NO_TB_0_10_97] 시간 연장(타임뱅크)도 없음(사용자 요청 12-06)
+        if (room.rules.game === 'badugi' && ['bombvote', 'dark', 'peek', 'raising', 'timebank'].includes(m.type)) throw new TableError('badugi', 'not in badugi');
         switch (m.type) {
             case 'keys': return this._keys(room, s, m);
             case 'entropy': return this._entropy(room, s, m);
@@ -463,6 +486,7 @@ class TableServer {
             case 'show': return this._show(room, s, m);
             case 'peek': return this._peek(room, s);   // [DARK_PEEK_0_10_11]
             case 'rebuy': return this._rebuyAsk(room, s);
+            case 'wash': return this._wash(room, s, m);   // [WASH_0_10_94]
             default: throw new TableError('input', 'unknown command');
         }
     }
@@ -472,8 +496,8 @@ class TableServer {
         let fp = null;
         try { fp = C.fingerprint(m.sig); } catch (_e) { /* 아래에서 거절 */ }
         if (!fp || (s.boundFp && fp !== s.boundFp)) {
-            // 앉은 뒤 인증값(서명 키)이 바뀌었다 — 그 자리는 탈락(폴드 후 정산)
-            this._leave(room, s, 'auth-changed');
+            // 앉은 뒤 인증값(서명 키)이 바뀌었다 — 그 자리는 탈락(폴드 후 정산). [SNG_0_10_92] 싯앤고는 자리를 그대로 두고 거절만
+            if (room.rules.mode !== 'sng') this._leave(room, s, 'auth-changed');
             throw new TableError('keys', 'signing key changed after sitting down');
         }
         const r = this.engine.call('registerKeys', { tableId: room.tableId, odcId: s.odcId, sig: m.sig, ecdh: m.ecdh, proof: m.proof });
@@ -500,8 +524,11 @@ class TableServer {
         if (Number(m.q) !== h.q) throw new TableError('turn', 'stale turn');
         // [CHIP_UNIT_0_10_6] 원화 방 — 베팅은 1원 단위(서명된 금액을 바꿀 수 없으니 받지 않는다)
         if (room.rules.rake.unit === 1 && !Number.isInteger(Number(m.amount) || 0)) throw new TableError('input', 'amount must be whole chips');
-        const r = this.engine.call('act', { handId: h.handId, entry: { k: 'act', seat: s.seat, q: h.q, action: String(m.action || ''), amount: Number(m.amount) || 0, sig: m.sig } });
+        const entry = { k: 'act', seat: s.seat, q: h.q, action: String(m.action || ''), amount: Number(m.amount) || 0, sig: m.sig };
+        if (Array.isArray(m.discard)) entry.discard = m.discard.slice(0, 5).map(Number);   // [BADUGI_0_10_96] 버릴 카드(덱 위치) — 엔진이 서명·내 카드인지 확인
+        const r = this.engine.call('act', { handId: h.handId, entry });
         if (!r.ok) throw new TableError(r.code || 'act', r.error);
+        if (r.draw) this._drew(room, r.draw);
         s.timeouts = 0;
         this._afterAction(room, s.seat, r.res, 'act');
         return { ok: true, res: r.res };
@@ -621,6 +648,63 @@ class TableServer {
      * 팁 — 칩이 움직이므로 보내는 사람의 서명(msgTip, 좌석마다 1부터 하나씩 느는 번호)이 있어야 한다.
      * 받으면 연출만 바로 알리고, 칩은 판이 끝난 뒤(_settleTips) 옮긴다. 그때 스택이 모자라거나 한쪽이 일어나면 취소.
      */
+    /**
+     * [WASH_0_10_94] 워싱 — 앉은 채로 칩의 2/3 를 빼서 정산한다(300만 → 200만 빼고 100만으로 계속).
+     *   회원 서명 요청(n 번째, 한 번만), 게임 시간(타임)당 한 번 — 게임 시간이 없는 방은 이 테이블에서 한 번.
+     *   판에 들어 있으면 판이 끝난 뒤(_afterHand) 그때 칩 기준, 아니면 바로. 판 도중 스택은 바뀌지 않는다.
+     *   뺀 칩은 엔진이 서명한 'wash' 정산서로 콘솔에 — 선불 좌석은 보유금으로, 후불 좌석은 마지막 정산에 더해진다.
+     */
+    _washKey(room) {
+        const st = room.session ? room.session.startedAt : (room.lastSessionStart || 0);
+        return st ? 's' + st : 'none';
+    }
+
+    _wash(room, s, m) {
+        if (room.rules.mode === 'sng') throw new TableError('sng', 'no washing in a sit & go');
+        if (room.rules.noWash) throw new TableError('wash', 'washing is off in this room');   // [NO_WASH_0_10_102]
+        if (s.held || !(s.stack > 0)) throw new TableError('wash', 'no chips to wash');
+        if (s.leaving || s.kicked) throw new TableError('wash', 'you are leaving the table');
+        if (s.washAsk) throw new TableError('wash', 'already requested');
+        room.washN = room.washN || new Map(); room.washUsed = room.washUsed || new Map();
+        const n = Number(m.n);
+        if (!Number.isInteger(n) || n !== (room.washN.get(s.odcId) || 0) + 1) throw new TableError('wash', 'stale wash number');
+        let ok = false;
+        try { ok = !!s.sigJwk && C.verify(C.importPublicJwk(s.sigJwk), C.msgWash(room.tableId, s.odcId, n), m.sig); } catch (_e) { ok = false; }
+        if (!ok) throw new TableError('wash', 'bad wash signature');
+        const key = this._washKey(room);
+        if (room.washUsed.get(s.odcId) === key) throw new TableError('wash', 'already washed in this game time');
+        room.washN.set(s.odcId, n);
+        room.washUsed.set(s.odcId, key);
+        s.washAsk = { n, key };
+        const inHand = !!(room.hand && room.hand.seats.includes(s.seat));
+        if (!inHand) this._applyWash(room, s);
+        else this._send(s, 'wash', { seat: s.seat, pending: true });
+        return { ok: true, n, pending: inHand };
+    }
+
+    _applyWash(room, s) {
+        const a = s.washAsk;
+        s.washAsk = null;
+        if (!a) return;
+        const unit = room.rules.rake && room.rules.rake.unit === 1 ? 1 : 0.001;
+        const amount = round3(Math.floor((s.stack * WASH_NUM / WASH_DEN) / unit + 1e-9) * unit);
+        if (!(amount > 0) || s.held || s.leaving || s.kicked) {   // 그 판에서 칩을 다 잃었거나 나가는 중 — 취소(이번 타임 횟수도 돌려준다)
+            if (room.washUsed && room.washUsed.get(s.odcId) === a.key) room.washUsed.delete(s.odcId);
+            this._send(s, 'wash', { seat: s.seat, cancelled: true });
+            return;
+        }
+        const before = s.stack;
+        const note = { v: 1, kind: 'wash', roomId: room.id, tableId: room.tableId, tid: s.tid, sessionId: s.sessionId, odcId: s.odcId, currency: s.currency || '',
+            amount, stackBefore: before, stackAfter: round3(before - amount), n: a.n, at: this.clock.now(), engineSigFp: this.engine.call('info').keys.sigFp };
+        const sig = this.engine.signNote(note);
+        if (this.store) this.store.appendEvent('wash', { note, sig });
+        this.outbox('wash', { note, sig });
+        s.stack = note.stackAfter;
+        s.washOut = round3((s.washOut || 0) + amount);
+        this._broadcast(room, 'wash', { seat: s.seat, amount, stack: s.stack });
+        this._broadcast(room, 'seat', { seat: this._publicSeat(room, s) });
+    }
+
     _tip(room, s, m) {
         const h = room.hand;   // [TIP_FREE_0_10_88] 판이 없어도·리버에서도 보낸다
         if (s.held) throw new TableError('tip', 'not enough chips');
@@ -763,16 +847,17 @@ class TableServer {
      * 판에 들어 있지 않으면 바로, 들어 있으면 그 판이 끝난 뒤 일어나기와 똑같이 정산한다(이유 'kicked' 가 사슬에 남는다).
      */
     /**
-     * [BOMB_TEST_0_10_31] 시험용 — 방장이 정한 「다음 판 붐팟 1회」(콘솔 서명). ★ 개발 엔진만(운영 TEE 는 거절 — 판 규칙을 운영 서버가 바꾸지 못하게).
-     *   다음 판 하나만 10BB 앤티 붐팟, 판 기록 bomb·antes 는 투표 붐팟과 같다
+     * [BOMB_TEST_0_10_31] 방장이 정한 「다음 판부터 붐팟 N판」(콘솔 서명).
+     *   [HOST_BOMB_0_10_101] 운영 기능(사용자 결정 12-07) — 운영 엔진도 받는다(종전 개발 엔진만). 카드·순서는 건드리지 않고 10BB 앤티·프리플랍 베팅 없음만,
+     *   모두에게 'bombnext' 방송(by:'host'), 판 기록 bomb·antes 는 투표 붐팟과 같아 verify 가 재현한다
      */
     bombTest(order) {
-        if (this.engine.mode !== 'dev') throw new TableError('mode', 'bomb test is only for the development engine');
         const { roomId, count } = verifyBombTest(order, this.consoleKey, this.clock.now());
         const room = this.rooms.get(roomId);
         if (!room) return { found: false };
+        if (room.rules.mode === 'sng') throw new TableError('sng', 'not in a sit & go');   // [SNG_0_10_92]
         room.bombLeft = count;   // [BOMB_COUNT_0_10_69] 다음 판부터 count 판 붐팟(종전 bombNext 한 판)
-        this._broadcast(room, 'bombnext', { set: true, left: count });
+        this._broadcast(room, 'bombnext', { set: true, left: count, by: 'host' });
         return { found: true, left: count };
     }
 
@@ -784,6 +869,7 @@ class TableServer {
         const { roomId, cancel } = verifyStopNext(order, this.consoleKey, this.clock.now());
         const room = this.rooms.get(roomId);
         if (!room) return { found: false };
+        if (room.rules.mode === 'sng') throw new TableError('sng', 'not in a sit & go');   // [SNG_0_10_92]
         if (cancel) {
             room.stopNext = false;
             this._broadcast(room, 'stopnext', { set: false });
@@ -816,6 +902,7 @@ class TableServer {
         const o = verifyStakes(order, this.consoleKey, this.clock.now());
         const room = this.rooms.get(o.roomId);
         if (!room) return { found: false };
+        if (room.rules.mode === 'sng') throw new TableError('sng', 'not in a sit & go');   // [SNG_0_10_92] 블라인드는 레벨표대로만
         const r = room.rules;
         const same = r.sb === o.sb && r.bb === o.bb && (r.rake.cap || 0) === o.cap;
         if (same) return { found: true, applied: true, same: true };   // 다시 보낸 주문 — 이미 그 판돈
@@ -829,7 +916,7 @@ class TableServer {
         room.bombLeft = 0;
         if (o.unit > 0) for (const x of room.seats) if (x) x.unit = o.unit;   // 「바이인 신청·추가 바이인」 버튼의 1바이인(표시용)
         if (this.store) {
-            try { this.store.appendEvent('stakes', { roomId: room.id, tableId: room.tableId, sb: o.sb, bb: o.bb, cap: o.cap, prev }); }
+            try { this.store.appendEvent('stakes', { roomId: room.id, tableId: room.tableId, sb: o.sb, bb: o.bb, cap: o.cap, was: prev }); }   // [EVENT_FIELDS_0_10_95] 옛 판돈은 was (prev 는 사슬 칸)
             catch (e) { console.error('[TABLE] stakes log failed:', e && e.message); }
         }
         this._broadcast(room, 'stakes', { sb: o.sb, bb: o.bb, cap: o.cap, unit: room.rules.unit || 0, prev });
@@ -848,6 +935,7 @@ class TableServer {
         const o = verifySize(order, this.consoleKey, this.clock.now());
         const room = this.rooms.get(o.roomId);
         if (!room) return { found: false };
+        if (room.rules.mode === 'sng') throw new TableError('sng', 'not in a sit & go');   // [SNG_0_10_92]
         const cur = room.rules.maxPlayers;
         if (o.size === cur) {
             if (!room.sizeNext) return { found: true, applied: true, same: true };
@@ -930,6 +1018,7 @@ class TableServer {
         for (const room of this.rooms.values()) {
             const s = room.seats.find((x) => x && x.tid === tid);
             if (!s) continue;
+            if (room.rules.mode === 'sng') throw new TableError('sng', 'no kick in a sit & go');   // [SNG_0_10_92] 운영 서버가 참가자를 빼 순위를 흔들 수 없다
             if (room.hand && room.hand.seats.includes(s.seat)) { s.kicked = true; return { found: true, pending: true }; }
             this._leave(room, s, 'kicked');
             return { found: true, pending: false };
@@ -938,6 +1027,13 @@ class TableServer {
     }
 
     _leave(room, s, reason) {
+        // [SNG_0_10_92] 싯앤고 — 나가기·끊김은 화면을 닫을 뿐, 자리·칩은 남고 블라인드가 계속 빠진다(테이블이 닫힐 때만 일어난다)
+        if (room.rules.mode === 'sng' && !String(reason).startsWith('table-')) {
+            for (const c of [...s.clients]) c.end();
+            s.clients.clear();
+            this._sngGoneTurn(room, s);   // [SNG_0_10_93] 내 차례 도중 나갔으면 남은 차례도 5초까지만
+            return { ok: true, stays: true };
+        }
         if (s.held) { this._release(room, s, reason); return { ok: true }; }   // [REBUY_0_10_1] 이미 정산한 자리
         const h = room.hand;
         const inHand = h && h.seats.includes(s.seat);
@@ -963,12 +1059,15 @@ class TableServer {
      * 덱은 TEE 의 씨앗 + 판에 든 모든 회원의 무작위 값으로 섞인다(cards.shuffleKey). 값을 내지 않은 좌석은 그 판을 쉰다.
      */
     _eligible(room) {
+        // [SNG_0_10_92] 싯앤고 — 칩이 있는 자리는 모두 판에 든다(키·무작위 값이 없어도 — 엔진은 봉투 없이 카드를 두고, 차례는 체크/폴드)
+        if (room.rules.mode === 'sng') return room.seats.filter((s) => s && !s.held && s.stack > 0);
         return room.seats.filter((s) => s && s.keys && s.entropyFor === room.seedCommit && !s.sitout && !s.leaving && s.stack > 0 && !s.choosing);   // [SEAT_CHOOSE_0_10_26]
     }
 
     _maybeStart(room) {
         if (room.hand || room.closing) return;
         // [READY_SESSION_0_10_6] 준비 게이트 — 모두 준비해야 시작한다. 시작을 기다리는 동안 누가 준비를 풀면 멈춘다
+        if (room.gate) this._autoGate(room);   // [AUTO_START_0_10_100]
         if (room.gate && !this._gateReady(room)) {
             if (room.startTimer) { this.clock.clearTimeout(room.startTimer); room.startTimer = null; room.startAt = 0; this._broadcastGate(room); }
             return;
@@ -978,6 +1077,7 @@ class TableServer {
         //   _maybeStart 를 부르면 3초 뒤 바로 다음 판이 시작돼 승자 연출이 잘렸다. 연출이 끝나는 때(_afterHand 의 타이머)가 다시 부른다
         //   [RESULT_HOLD_FIX_0_10_25] Node 타이머는 Date.now() 보다 1ms 먼저 울리는 일이 잦다(약 15%) — 그때 그냥 돌아가면 아무도 다시 부르지 않아
         //   판이 영영 시작되지 않았다(「게임이 끝났는데 시작을 안 한다」). 남은 시간 뒤에 스스로 다시 부른다
+        if (room.rules.mode === 'sng' && !this._sngCanStart(room)) return;   // [SNG_0_10_92]
         const wait = room.resumeAt ? room.resumeAt - this.clock.now() : 0;
         if (wait > 0) {
             if (!room.resumeTimer) room.resumeTimer = this.clock.setTimeout(() => { room.resumeTimer = null; this._maybeStart(room); }, wait + 5);
@@ -999,7 +1099,46 @@ class TableServer {
     /** 2명 이상이 모두 준비했고, 모두 이번 판에 들 수 있다(키·무작위 값) */
     _gateReady(room) {
         const g = this._gatePlayers(room);
-        return g.length >= 2 && g.every((s) => s.ready && s.keys && s.entropyFor === room.seedCommit);
+        if (g.length >= 2 && g.every((s) => s.ready && s.keys && s.entropyFor === room.seedCommit)) return true;
+        return !!room.autoGo && this._autoReady(room) >= AUTO_START_READY;   // [AUTO_START_0_10_100] 30초가 지났다 — 준비한 사람이 아직 6명 이상이면
+    }
+
+    /** [AUTO_START_0_10_100] 준비했고 이번 판에 들 수 있는(키·무작위 값) 자리 수 */
+    _autoReady(room) {
+        return this._gatePlayers(room).filter((s) => s.ready && s.keys && s.entropyFor === room.seedCommit).length;
+    }
+
+    /**
+     * [AUTO_START_0_10_100] 대기실 자동 시작 — 준비한 사람이 AUTO_START_READY 명 이상이면 AUTO_START_MS 를 잰다(모두 준비하면 종전대로 바로).
+     *   재는 동안 준비가 그 아래로 줄면 멈추고 다시 6명이 되면 처음부터. 시간이 다 되면 autoGo — 준비하지 않은 자리도 함께 판에 든다(_eligible).
+     *   게이트가 닫히거나(판 시작) 다시 열리면(_rearmGate) 지운다
+     */
+    _autoGate(room) {
+        if (room.rules.mode === 'sng' || !room.gate) return this._autoClear(room);
+        const n = this._autoReady(room);
+        const all = this._gatePlayers(room).length;
+        if (n >= AUTO_START_READY && n < all) {
+            if (!room.autoTimer && !room.autoGo) {
+                room.autoAt = this.clock.now() + AUTO_START_MS;
+                room.autoTimer = this.clock.setTimeout(() => {
+                    room.autoTimer = null;
+                    if (!room.gate || room.hand || room.closing) return;
+                    room.autoGo = true;
+                    this._broadcastGate(room);
+                    this._maybeStart(room);
+                }, AUTO_START_MS);
+                this._broadcastGate(room);
+            }
+        } else if (room.autoTimer || room.autoGo) {
+            // 6명 아래로 줄었거나(다시 처음부터) 모두 준비했다(종전 시작 길)
+            this._autoClear(room);
+            this._broadcastGate(room);
+        }
+    }
+
+    _autoClear(room) {
+        if (room.autoTimer) { this.clock.clearTimeout(room.autoTimer); room.autoTimer = null; }
+        room.autoAt = 0; room.autoGo = false;
     }
 
     /**
@@ -1087,6 +1226,7 @@ class TableServer {
         return {
             active: true, players, total: players.length, ready: players.filter((x) => x.ready).length, need: 2,
             sessionMin: room.rules.sessionMin || 0, startsAt: room.startTimer ? room.startAt : 0, serverNow: this.clock.now(), delayMs,
+            autoNeed: AUTO_START_READY, autoAt: room.autoTimer ? room.autoAt : 0, autoGo: !!room.autoGo,   // [AUTO_START_0_10_100]
         };
     }
 
@@ -1100,6 +1240,7 @@ class TableServer {
         // [BOMB_OUT_0_10_74] 붐팟 도중 칠 사람이 모자라 대기실로 — 반대해 빠졌던 자리도 다시 준비할 수 있게 풀고 붐팟은 접는다
         if (this._bombOutRelease(room) && room.session) { room.session.bomb = false; room.session.bombOut = null; }
         if (room.startTimer) { this.clock.clearTimeout(room.startTimer); room.startTimer = null; room.startAt = 0; }
+        this._autoClear(room);   // [AUTO_START_0_10_100]
         for (const s of room.seats) if (s) s.ready = false;
         this._broadcastGate(room, delayMs);
     }
@@ -1107,6 +1248,7 @@ class TableServer {
     /** 자리가 바뀌었다(나감·비움) — 판을 칠 사람이 2명 아래면 게이트로, 게이트면 목록을 새로 알리고 시작을 다시 본다 */
     _seatsChanged(room) {
         if (room.closing || room.settling) return;
+        if (room.rules.mode === 'sng') { this._maybeStart(room); return; }   // [SNG_0_10_92] 대기실 없음
         // [RESULT_HOLD_0_10_25] 결과 연출 중이면 대기실도 연출이 끝난 뒤에 띄운다
         if (!room.hand && !room.gate && this._gatePlayers(room).length < 2) this._rearmGate(room, Math.max(0, (room.resumeAt || 0) - this.clock.now()));
         else if (room.gate) this._broadcastGate(room);
@@ -1145,6 +1287,13 @@ class TableServer {
         if (!room.session) {
             const ms = min * 60000;
             room.session = { startedAt: now, endsAt: now + ms, finalLeft: null, finalNo: 0, warned: ms <= FINAL_WARN_MS };
+            // [WASH_FIRST_0_10_95] 첫 게임 시간 전(대기실)에 한 워싱은 첫 게임 시간 몫 — 종전엔 'none' 열쇠라 첫 타임에 한 번 더 됐다
+            if (!room.lastSessionStart) {
+                const k = 's' + now;
+                if (room.washUsed) for (const [id, v] of room.washUsed) if (v === 'none') room.washUsed.set(id, k);
+                for (const x of room.seats) if (x && x.washAsk && x.washAsk.key === 'none') x.washAsk.key = k;
+            }
+            room.lastSessionStart = now;   // [WASH_0_10_94] 워싱 한 번은 이 게임 시간 기준(끝난 뒤 대기실도 같은 타임)
             this._clearSessionTimers(room);
             if (ms > FINAL_WARN_MS) room.sessionTimers.push(this.clock.setTimeout(() => this._sessionWarn(room), ms - FINAL_WARN_MS));
             room.sessionTimers.push(this.clock.setTimeout(() => this._bombVoteOpen(room), Math.max(0, ms - BOMB_VOTE_MS)));   // [BOMB_POT_0_10_31]
@@ -1207,6 +1356,7 @@ class TableServer {
     /** [BOMB_POT_0_10_31] 끝나기 5분 전 — 붐팟 투표를 연다 */
     _bombVoteOpen(room) {
         const ss = room.session;
+        if (room.rules.game === 'badugi') return;   // [BADUGI_0_10_96]
         if (!ss || ss.vote || ss.finalLeft !== null || this.rooms.get(room.id) !== room) return;
         ss.vote = { open: true, votes: new Map(), result: null };
         this._broadcastSession(room, 'vote-open');
@@ -1285,6 +1435,237 @@ class TableServer {
         return n > 0;
     }
 
+    // ------------------------------------------------------------ 싯앤고 [SNG_0_10_92]
+
+    /**
+     * 싯앤고 좌석표 — 처음 들어오는 회원(모집 인원 안, 리바인 시간이 끝나기 전)이거나, 칩 0 으로 리바인을 기다리는 자기 자리로 돌아오는 리바인.
+     * 자리는 엔진이 빈자리 중에서 무작위로 정한다(좌석표의 자리·고르기는 쓰지 않는다). 탈락한 회원은 다시 앉지 못한다
+     */
+    _sngJoin(room, t, auth) {
+        const g = room.sng, R = room.rules.sng, now = this.clock.now();
+        if (g.ended) throw new TableError('sng', 'this sit & go has ended');
+        const existing = room.seats.find((x) => x && x.odcId === t.player.odcId);
+        let seat = -1, rebuy = false;
+        if (existing) {
+            if (!existing.held) throw new TableError('seat', 'player already at this table');
+            seat = existing.seat; rebuy = true;
+            this._sngDrop(room, existing);   // 리바인 — 기다리던 자리를 비우고 같은 자리에 새 좌석표로
+        } else {
+            if (g.out.some((o) => o.odcId === t.player.odcId)) throw new TableError('sng', 'eliminated from this sit & go');
+            if (g.players.has(t.player.odcId)) throw new TableError('sng', 'already entered');
+            if (g.players.size >= R.entrants) throw new TableError('full', 'sit & go is full');
+            if (g.startedAt && now >= g.startedAt + R.rebuySec * 1000) throw new TableError('sng', 'late registration is closed');
+            const empty = [];
+            room.seats.forEach((x, i) => { if (!x) empty.push(i); });
+            if (!empty.length) throw new TableError('full', 'table is full');
+            seat = empty[crypto.randomInt(empty.length)];
+        }
+        let joinFp = null;
+        try { const a = auth || {}; const fp = C.fingerprint(a.sig); if (C.verify(C.importPublicJwk(a.sig), C.msgJoin(t.tid, fp), a.proof)) joinFp = fp; } catch (_e) { /* 서명 없이 앉아도 된다 */ }
+        const token = crypto.randomBytes(24).toString('base64url');
+        const s = {
+            seat, token, tid: t.tid, sessionId: t.player.sessionId, odcId: t.player.odcId,
+            nickname: t.player.nickname, avatar: t.player.avatar, country: t.player.country || '', buyIn: t.buyIn, currency: t.currency, display: t.display,
+            stack: t.buyIn, rakePaid: 0, hands: 0, keys: false, sitout: false, timeouts: 0, leaving: false, boundFp: joinFp,
+            rebuy: rebuy ? 'done' : null, held: false, unit: 0, bi: 0, biNew: 0, biAmt: 0, seatIn: t.buyIn, netBase: null,
+            timeBank: TIME_BANK_START, emoteAt: 0, chatRate: { last: 0, start: 0, n: 0 }, sigJwk: null, tipN: 0, tipAt: 0, tips: [], raisingAt: 0, darkNext: false,
+            clients: new Set(), joinedAt: now, ready: false, choosing: false, pickable: false, dealt: false,
+        };
+        if (this.store) this.store.appendEvent('seat-in', { tid: t.tid, roomId: room.id, tableId: room.tableId, sessionId: s.sessionId, odcId: s.odcId, buyIn: s.buyIn, currency: s.currency, mode: 'sng', ...(rebuy ? { rebuy: true } : {}) });
+        this.usedTickets.add(t.tid);
+        this.liveSessions.add(s.sessionId);
+        room.seats[seat] = s;
+        const pl = g.players.get(s.odcId);
+        if (pl) { pl.rebuys += 1; pl.nickname = s.nickname; } else g.players.set(s.odcId, { nickname: s.nickname, rebuys: 0 });
+        for (const w of [...room.watchers.values()]) if (w.guest && w.odcId === s.odcId) this._dropWatch(room, w);
+        room.emptySince = null;
+        this.tokens.set(token, { room, seat });
+        this._broadcast(room, 'seat', { seat: this._publicSeat(room, s) });
+        if (rebuy) this._broadcast(room, 'sng-rebuy', { seat, nickname: s.nickname, chips: s.stack });
+        this._broadcastSng(room);
+        this._maybeStart(room);
+        return { token, roomId: room.id, tableId: room.tableId, seat, seedCommit: room.seedCommit, sng: true, ...(rebuy ? { rebuy: true } : {}) };
+    }
+
+    /** 시작해도 되나 — 시작 시각(좌석표 startAt)이 지났고 끝나지 않았다. 이른 시각이면 그때 다시 본다 */
+    _sngCanStart(room) {
+        const g = room.sng;
+        if (g.ended) return false;
+        if (g.startedAt) return true;
+        const wait = room.rules.sng.startAt - this.clock.now();
+        if (wait <= 0) return true;
+        if (!g.startTimer) g.startTimer = this.clock.setTimeout(() => { g.startTimer = null; this._maybeStart(room); }, wait + 5);
+        return false;
+    }
+
+    /** 첫 판 — 레벨 시계를 여기서부터 잰다. 사슬에 남긴다(누구나 레벨·리바인 마감을 다시 계산) */
+    _sngStarted(room) {
+        const g = room.sng, R = room.rules.sng;
+        g.startedAt = this.clock.now();
+        if (this.store) {
+            try { this.store.appendEvent('sng-start', { roomId: room.id, tableId: room.tableId, startedAt: g.startedAt, rules: R, players: g.players.size }); }
+            catch (e) { console.error('[TABLE] sng-start log failed:', e && e.message); }
+        }
+    }
+
+    _sngInfo(room) {
+        const g = room.sng, R = room.rules.sng, now = this.clock.now();
+        const lv = sngLevelAt(R, g.startedAt || now, now);
+        return {
+            startAt: R.startAt, startedAt: g.startedAt, serverNow: now, levelSec: R.levelSec, level: lv.level, sb: lv.sb, bb: lv.bb,
+            nextAt: g.startedAt ? lv.nextAt : 0, next: { sb: lv.nextSb, bb: lv.nextBb },
+            rebuySec: R.rebuySec, rebuyUntil: g.startedAt && R.rebuySec ? g.startedAt + R.rebuySec * 1000 : 0, rebuyWaitSec: R.rebuyWaitSec,
+            startChips: R.startChips, entrants: R.entrants, joined: g.players.size,
+            left: room.seats.filter(Boolean).length, rebuys: [...g.players.values()].reduce((a, x) => a + x.rebuys, 0),
+            out: g.out.map((o) => ({ nickname: o.nickname, place: o.place, ...(o.tie > 1 ? { tie: o.tie } : {}) })),
+            ended: g.ended, ...(g.result ? { result: g.result } : {}),
+        };
+    }
+
+    /**
+     * [SNG_0_10_93] 싯앤고 — 자기 차례 도중 화면이 모두 닫혔다: 그 차례 시계를 남은 시간과 5초 중 짧은 쪽으로(새 차례부터만 5초가 걸려
+     * 나간 자리가 차례 시간을 다 쓰던 것). 판 기록·결정은 같다 — 시간 초과 체크/폴드가 일찍 올 뿐
+     */
+    _sngGoneTurn(room, s) {
+        const h = room.hand;
+        if (room.rules.mode !== 'sng' || !h || !h.timer || h.toAct !== s.seat || s.clients.size) return;
+        const left = (h.deadline || 0) - this.clock.now();
+        if (left <= SNG_GONE_TURN_MS) return;
+        this.clock.clearTimeout(h.timer);
+        const seat = h.toAct, q = h.q;
+        h.deadline = this.clock.now() + SNG_GONE_TURN_MS;
+        h.timer = this.clock.setTimeout(() => this._timeout(room, seat, q), SNG_GONE_TURN_MS);
+        this._broadcast(room, 'turn', this._turnInfo(room));
+    }
+
+    _broadcastSng(room) {
+        if (room.sng) this._broadcast(room, 'sng', this._sngInfo(room));
+    }
+
+    /**
+     * 판이 끝난 뒤 — 칩 0 이 된 자리: 리바인 시간 안이면 rebuyWaitSec 동안 그 회원 몫으로 잡아 두고(리바인 좌석표를 기다림),
+     * 지났으면 바로 탈락. 같은 판에 함께 나간 사람은 판 시작 칩이 많았던 사람이 위 순위(같으면 공동).
+     * 남은 사람이 한 명이고 리바인을 기다리는 자리가 없으면 끝 — 엔진이 서명한 순위(sng-result)
+     */
+    _sngAfterHand(room, played, extraMs, stacksStart) {
+        const g = room.sng, R = room.rules.sng, now = this.clock.now();
+        const busts = [];
+        for (const s of room.seats) if (s && !s.held && played.includes(s.seat) && !(s.stack > 0)) busts.push({ s, start: stacksStart ? Number(stacksStart[s.seat]) || 0 : 0 });
+        const pause = RESULT_PAUSE_MS + extraMs;
+        room.resumeAt = now + pause;
+        if (busts.length) {
+            const open = R.rebuySec > 0 && g.startedAt && now < g.startedAt + R.rebuySec * 1000;
+            if (open) {
+                const until = now + R.rebuyWaitSec * 1000;
+                for (const b of busts) this._sngHold(room, b.s, until);
+                this.clock.setTimeout(() => this._sngExpire(room, busts), until - now);
+            } else this._sngOut(room, busts);
+            this._broadcastSng(room);
+        }
+        if (this._sngCheckEnd(room, pause)) return;
+        this.clock.setTimeout(() => this._maybeStart(room), pause);
+    }
+
+    /** 칩 0 — 리바인을 기다린다. 이 좌석표는 칩 0 으로 닫는다(싯앤고 칩은 돈이 아니라 콘솔은 돈을 움직이지 않는다) */
+    _sngHold(room, s, until) {
+        this._settle({ roomId: room.id, tid: s.tid, sessionId: s.sessionId, odcId: s.odcId, buyIn: s.buyIn, currency: s.currency,
+            cashOut: 0, rakePaid: 0, hands: s.hands, reason: 'busted', mode: 'sng' });
+        this.liveSessions.delete(s.sessionId);
+        s.held = true; s.sngWaitUntil = until; s.rebuy = null; s.tips = [];
+        if (s.goneTimer) { this.clock.clearTimeout(s.goneTimer); s.goneTimer = null; }
+        this._send(s, 'busted', { holdMs: until - this.clock.now(), sng: true, rebuy: true });
+        this._broadcast(room, 'seat', { seat: this._publicSeat(room, s) });
+    }
+
+    /** 리바인 기다림이 끝났다 — 그사이 리바인하지 않은 자리는 탈락(한 판에 함께 나간 사람은 한 묶음) */
+    _sngExpire(room, group) {
+        if (this.rooms.get(room.id) !== room || room.sng.ended) return;
+        const still = group.filter((b) => room.seats[b.s.seat] === b.s && b.s.held);
+        if (!still.length) return;
+        this._sngOut(room, still);
+        this._broadcastSng(room);
+        if (!this._sngCheckEnd(room, 0)) this._maybeStart(room);
+    }
+
+    /** 탈락 — 순위 = 아직 남은 자리 수 + 1 부터. 판 시작 칩이 많았던 사람이 위, 같으면 같은 순위(tie = 함께 나눌 자리 수) */
+    _sngOut(room, group) {
+        const set = new Set(group.map((b) => b.s));
+        const inCount = room.seats.filter((x) => x && !set.has(x)).length;
+        const sorted = [...group].sort((a, b) => b.start - a.start);
+        for (let i = 0; i < sorted.length;) {
+            let j = i;
+            while (j + 1 < sorted.length && sorted[j + 1].start === sorted[i].start) j++;
+            for (let k = i; k <= j; k++) this._sngRemove(room, sorted[k].s, inCount + 1 + i, j - i + 1);
+            i = j + 1;
+        }
+    }
+
+    _sngRemove(room, s, place, tie) {
+        const g = room.sng;
+        if (!s.held) {   // 리바인 시간 뒤에 나갔다 — 이 좌석표를 칩 0 으로 닫는다
+            this._settle({ roomId: room.id, tid: s.tid, sessionId: s.sessionId, odcId: s.odcId, buyIn: s.buyIn, currency: s.currency,
+                cashOut: 0, rakePaid: 0, hands: s.hands, reason: 'eliminated', mode: 'sng' });
+        }
+        const o = { odcId: s.odcId, nickname: s.nickname, place, tie, seat: s.seat, at: this.clock.now() };
+        g.out.push(o);
+        this._send(s, 'sng-out', { place, ...(tie > 1 ? { tie } : {}) });
+        this._sngDrop(room, s);
+        this._broadcast(room, 'sng-out', { seat: o.seat, nickname: o.nickname, place, ...(tie > 1 ? { tie } : {}) });
+    }
+
+    /** 자리를 비운다(정산은 이미 했다) — 리바인으로 바뀌거나 탈락 */
+    _sngDrop(room, s) {
+        if (s.goneTimer) { this.clock.clearTimeout(s.goneTimer); s.goneTimer = null; }
+        if (s.holdTimer) { this.clock.clearTimeout(s.holdTimer); s.holdTimer = null; }
+        room.seats[s.seat] = null;
+        this.tokens.delete(s.token);
+        this.liveSessions.delete(s.sessionId);
+        for (const c of s.clients) c.end();
+        this._broadcast(room, 'seat', { seat: { seat: s.seat, empty: true } });
+    }
+
+    /** 끝났나 — 칩을 가진 자리가 하나, 리바인을 기다리는 자리가 없다. 끝이면 서명한 순위를 사슬·콘솔에 내고 잠시 뒤 테이블을 닫는다 */
+    _sngCheckEnd(room, delayMs) {
+        const g = room.sng;
+        if (!g.startedAt || g.ended || room.hand) return g.ended;
+        const alive = room.seats.filter((x) => x && !x.held && x.stack > 0);
+        const waiting = room.seats.filter((x) => x && x.held);
+        if (alive.length > 1 || waiting.length) return false;
+        g.ended = true; g.endedAt = this.clock.now();
+        const places = [];
+        if (alive[0]) places.push({ odcId: alive[0].odcId, nickname: alive[0].nickname, place: 1 });
+        for (const o of [...g.out].sort((a, b) => a.place - b.place)) places.push({ odcId: o.odcId, nickname: o.nickname, place: o.place, ...(o.tie > 1 ? { tie: o.tie } : {}) });
+        const note = {
+            v: 1, kind: 'sng-result', roomId: room.id, tableId: room.tableId, startedAt: g.startedAt, endedAt: g.endedAt,
+            startChips: room.rules.sng.startChips, entries: g.players.size, rebuys: [...g.players.values()].reduce((a, x) => a + x.rebuys, 0),
+            players: [...g.players].map(([odcId, x]) => ({ odcId, rebuys: x.rebuys })),
+            places: places.map((p) => ({ odcId: p.odcId, place: p.place, ...(p.tie ? { tie: p.tie } : {}) })),
+            hands: room.handNo, at: this.clock.now(), engineSigFp: this.engine.call('info').keys.sigFp,
+        };
+        const sig = this.engine.signNote(note);
+        if (this.store) this.store.appendEvent('sng-result', { note, sig });
+        this.outbox('sng-result', { note, sig });
+        g.result = places.map((p) => ({ nickname: p.nickname, place: p.place, ...(p.tie ? { tie: p.tie } : {}) }));
+        this._broadcast(room, 'sng-end', { places: g.result });
+        this._broadcastSng(room);
+        this.clock.setTimeout(() => { if (this.rooms.get(room.id) === room) this._close(room, 'sng-end'); }, delayMs + SNG_CLOSE_MS);
+        return true;
+    }
+
+    /** 시작 시각이 한참 지나도 2명이 안 모였다 — 취소 결과(순위 없음)를 내고 닫는다. 콘솔이 쿠폰을 돌려준다 */
+    _sngCancel(room) {
+        const g = room.sng;
+        if (g.ended) return;
+        g.ended = true; g.endedAt = this.clock.now();
+        const note = { v: 1, kind: 'sng-result', roomId: room.id, tableId: room.tableId, cancelled: true, startedAt: 0, endedAt: g.endedAt,
+            entries: g.players.size, players: [...g.players.keys()].map((odcId) => ({ odcId, rebuys: 0 })), places: [], at: this.clock.now(), engineSigFp: this.engine.call('info').keys.sigFp };
+        const sig = this.engine.signNote(note);
+        if (this.store) this.store.appendEvent('sng-result', { note, sig });
+        this.outbox('sng-result', { note, sig });
+        this._broadcast(room, 'sng-end', { cancelled: true, places: [] });
+        this._close(room, 'sng-cancel');
+    }
+
     _nextSeat(list, from) {
         const seats = list.map((s) => s.seat).sort((a, b) => a - b);
         return seats.find((x) => x > from) ?? seats[0];
@@ -1305,24 +1686,32 @@ class TableServer {
             players = this._eligible(room);
         }
         if (players.length < 2) return;
-        const dealer = room.dealer === null ? players[0].seat : this._nextSeat(players, room.dealer);
+        const sngMode = room.rules.mode === 'sng';
+        // [SNG_0_10_92] 싯앤고 첫 판 딜러는 엔진이 무작위로(운영 서버가 고르지 못한다)
+        const dealer = room.dealer === null ? players[sngMode ? crypto.randomInt(players.length) : 0].seat : this._nextSeat(players, room.dealer);
         const sb = players.length === 2 ? dealer : this._nextSeat(players, dealer);
         const bb = this._nextSeat(players, sb);
         room.dealer = dealer;
         room.handNo += 1;
         // [BOMB_POT_0_10_31] 투표로 붐팟이 정해졌고 지금이 마지막 판(시간이 끝난 뒤)이면 — 모두 10BB 앤티, 프리플랍 베팅 없음
-        const bombAnte = (ssB && ssB.bomb && ssB.finalLeft !== null && ssB.finalLeft > 0) || room.bombLeft > 0 ? round3(room.rules.bb * BOMB_ANTE_BB) : 0;
+        const bombAnte = room.rules.game !== 'badugi' && ((ssB && ssB.bomb && ssB.finalLeft !== null && ssB.finalLeft > 0) || room.bombLeft > 0) ? round3(room.rules.bb * BOMB_ANTE_BB) : 0;   // [BADUGI_0_10_96] 바둑이는 붐팟 없음
         if (room.bombLeft > 0) room.bombLeft -= 1;   // [BOMB_COUNT_0_10_69] 정한 판 수만큼
+        // [SNG_0_10_92] 싯앤고 블라인드 = 첫 판 시각부터 잰 레벨(판 도중 레벨이 바뀌면 다음 판부터)
+        const sngFirst = sngMode && !room.sng.startedAt;
+        const lv = sngMode ? sngLevelAt(room.rules.sng, sngFirst ? this.clock.now() : room.sng.startedAt, this.clock.now()) : null;
         const r = this.engine.call('startHand', {
             tableId: room.tableId, handNo: room.handNo,
             seats: players.map((s) => ({ seat: s.seat, odcId: s.odcId, stack: s.stack })),
-            dealer, sb, bb, smallBlind: room.rules.sb, bigBlind: room.rules.bb, peek: true,
+            dealer, sb, bb, smallBlind: lv ? lv.sb : room.rules.sb, bigBlind: lv ? lv.bb : room.rules.bb, peek: true,
+            ...(lv ? { level: lv.level } : {}),
             rake: room.rules.rake, strictOrder: true, game: room.rules.game || 'holdem',   // [OMAHA_0_10_23]
             ...(bombAnte ? { bomb: bombAnte } : {}),
         });
         if (!r.ok) { this._broadcast(room, 'error', { error: r.error }); return; }
         room.seedCommit = r.nextSeedCommit;
         room.reseatDue = false;
+        if (sngFirst) this._sngStarted(room);   // [SNG_0_10_92]
+        if (sngMode) { room.sngLevel = lv; this._broadcastSng(room); }
         // [DEAL_HEAL_0_10_33] 자리 비움도 아니고 칩도 있는데 이번 판에서 빠진 자리 — 키 등록이나 무작위 값이 없어서다(접속이 잠깐 끊겨 실패하면
         //   화면이 다시 하지 않아 「다음 판」으로 계속 남았다). 그 화면에 지금 씨앗 약속을 알려 다시 내게 한다(키가 없으면 키부터)
         for (const x of room.seats) {
@@ -1332,12 +1721,12 @@ class TableServer {
         for (const p of room.seats) if (p && p.reseat) { p.reseat = false; p.choosing = false; this._broadcast(room, 'seat', { seat: this._publicSeat(room, p) }); }   // [RESEAT_0_10_27] 새 게임이 시작됐다
         for (const p of players) if (!p.dealt) { p.dealt = true; if (p.pickable) this._broadcast(room, 'seat', { seat: this._publicSeat(room, p) }); }   // [SEAT_REPICK_0_10_26] 판에 들었다 — 이제 자리를 못 바꾼다
         // [READY_SESSION_0_10_6] 게이트를 닫고 게임 시간을 잰다(첫 판) / 마지막 판이면 하나를 쓴다 — 화면이 판보다 먼저 알도록 판 알림 전에
-        if (room.gate) { room.gate = false; for (const x of room.seats) if (x) x.ready = false; this._broadcastGate(room); }
+        if (room.gate) { room.gate = false; this._autoClear(room); for (const x of room.seats) if (x) x.ready = false; this._broadcastGate(room); }   // [AUTO_START_0_10_100]
         this._sessionOnHandStart(room);
         const h = room.hand = {
             handId: r.handId, seats: players.map((s) => s.seat), dealer, sb, bb, q: r.turn, toAct: null, deadline: 0, timer: null,
             commitments: r.commitments, deckCommit: r.deckCommit, seedCommit: r.seedCommit, envelopes: r.envelopes,
-            board: [], reveal: {}, stage: 'preflop',
+            board: [], reveal: {}, stage: room.rules.game === 'badugi' ? 'bet1' : 'preflop',   // [BADUGI_0_10_96]
             ...(bombAnte ? { bomb: bombAnte, antes: r.antes || {} } : {}),   // [BOMB_POT_0_10_31]
         };
         for (const s of players) s.hands += 1;
@@ -1364,13 +1753,16 @@ class TableServer {
                 if (h.timer && h.toAct === core.toAct() && h.q === core.turns) return;
                 h.toAct = core.toAct();
                 h.q = core.turns;
-                h.deadline = this.clock.now() + room.rules.turnSec * 1000;
+                const s = room.seats[core.toAct()];
+                // [SNG_0_10_92] 싯앤고 — 화면이 없는 자리는 5초만, 키가 없는 자리(한 번도 안 들어옴)는 기다리지 않는다
+                const sngGone = room.rules.mode === 'sng' && s && (!s.keys || !s.clients.size);
+                const turnMs = sngGone ? (s.keys ? Math.min(SNG_GONE_TURN_MS, room.rules.turnSec * 1000) : 0) : room.rules.turnSec * 1000;
+                h.deadline = this.clock.now() + turnMs;
                 if (h.timer) this.clock.clearTimeout(h.timer);
                 const seat = h.toAct, q = h.q;
-                h.timer = this.clock.setTimeout(() => this._timeout(room, seat, q), room.rules.turnSec * 1000);
+                h.timer = this.clock.setTimeout(() => this._timeout(room, seat, q), turnMs);
                 this._broadcast(room, 'turn', this._turnInfo(room));
-                const s = room.seats[seat];
-                if (s && (s.leaving || s.sitout)) this._timeout(room, seat, q);   // 탈락이 정해진 좌석·자리 비움은 기다리지 않는다
+                if (s && (s.leaving || s.sitout || (sngGone && !s.keys))) this._timeout(room, seat, q);   // 탈락이 정해진 좌석·자리 비움은 기다리지 않는다
                 return;
             }
             if (st === 'advance') {
@@ -1405,11 +1797,15 @@ class TableServer {
     _turnInfo(room) {
         const h = room.hand, core = this._core(h);
         const p = core.seats.get(h.toAct);
+        // [BADUGI_0_10_96] 바꾸기 차례 — 칩 정보 없이 몇 번째 바꾸기인지만
+        if (core.isDrawing()) return { handId: h.handId, seat: h.toAct, q: h.q, deadline: h.deadline, draw: core.drawNo, stage: core.stage, pot: core.pot, currentBet: 0 };
         const toCall = round3(Math.max(0, core.currentBet - p.currentBet));
         return {
             handId: h.handId, seat: h.toAct, q: h.q, deadline: h.deadline,
             toCall: Math.min(toCall, p.stack), minRaise: core.calculateMinRaise(), maxBet: round3(core.maxRaiseTo(p)),   // [OMAHA_0_10_23] 팟 리밋이면 팟 한도
             allIn: round3(p.stack + p.currentBet), potLimit: !!core.potLimit,
+            ...(core.badugi ? { badugi: true, stage: core.stage, noRaise: core.noRaise.has(h.toAct) } : {}),   // [BADUGI_0_10_96] maxBet = 하프, 체크·콜한 사람은 올리기 없음
+            ...(!core.badugi && !core.canRaise(p) ? { noRaise: true, shortAllIn: true } : {}),   // [SHORT_ALLIN_0_10_98] 모자란 올인 — 콜·폴드만
             pot: core.pot, currentBet: core.currentBet,
         };
     }
@@ -1427,11 +1823,14 @@ class TableServer {
         const away = !!(s && !leaving && (!s.clients.size || sitout));
         const p = this._core(h).seats.get(seat);
         // [TIMEOUT_CHECK_0_10_74] 시간이 다 되면 — 체크할 수 있으면 체크, 낼 돈이 있으면 폴드(운영 요청 11-28, 종전: 방치면 늘 폴드). 연속 시간 초과 횟수는 그대로 센다
-        const action = p && this._core(h).currentBet <= p.currentBet ? 'CHECK' : 'FOLD';
-        const r = this.engine.call('act', { handId: h.handId, entry: { k: 'host', seat, q, action, reason: leaving ? (s.leaveReason || 'left') : sitout ? 'sitout' : away ? 'disconnected' : 'timeout' } });
+        // [BADUGI_0_10_96] 바꾸기 차례면 「안 바꿈」(운영 서버가 할 수 있는 바꾸기는 이것뿐)
+        const drawing = this._core(h).isDrawing();
+        const action = drawing ? 'DRAW' : p && this._core(h).currentBet <= p.currentBet ? 'CHECK' : 'FOLD';
+        const r = this.engine.call('act', { handId: h.handId, entry: { k: 'host', seat, q, action, ...(drawing ? { discard: [] } : {}), reason: leaving ? (s.leaveReason || 'left') : sitout ? 'sitout' : away ? 'disconnected' : 'timeout' } });
         if (!r.ok) return this._abort(room, r.error);
+        if (r.draw) this._drew(room, r.draw);
         // [TIMEOUT_AWAY_0_10_69] 연속 2번 시간 초과 → 자리 비움(다음 판부터 카드 없음). 자리 비움 시간(AWAY_MS)이 끝날 때까지 「돌아왔어요」가 없으면 나가기(정산, 이유 away)
-        if (s && !leaving && !away && ++s.timeouts >= TIMEOUT_AWAY && !s.held) {
+        if (s && !leaving && !away && room.rules.mode !== 'sng' && ++s.timeouts >= TIMEOUT_AWAY && !s.held) {   // [SNG_0_10_92] 싯앤고는 자리 비움 없음
             s.timeouts = 0;
             this._awayOn(room, s);
             this._broadcast(room, 'seat', { seat: this._publicSeat(room, s) });
@@ -1440,13 +1839,28 @@ class TableServer {
         this._afterAction(room, seat, r.res, 'host');
     }
 
+    /**
+     * [BADUGI_0_10_96] 카드를 바꿨다 — 바꾼 장수는 모두에게(action 의 amount), 바뀐 패는 그 자리에만 그 회원 키로 잠긴 봉투로.
+     * 다시 접속한 화면도 지금 패를 받게 판의 봉투를 바꿔 둔다(snapshot)
+     */
+    _drew(room, d) {
+        const h = room.hand;
+        if (!h) return;
+        h.envelopes[d.seat] = d.envelope;
+        const s = room.seats[d.seat];
+        if (s) this._send(s, 'hole', { handId: h.handId, envelope: d.envelope || null, draw: true });
+    }
+
     _afterAction(room, seat, res, kind) {
         const h = room.hand;
         if (h.timer && h.toAct === seat) { this.clock.clearTimeout(h.timer); h.timer = null; }
         const core = this._core(h);
         const p = core.seats.get(seat);
         (h.acts || (h.acts = {}))[seat] = res.action;   // [BET_PANEL_0_10_64] 이번 라운드 마지막 행동(공개 정보) — 다시 접속해도 프로필 베팅판 글자가 맞게
-        this._broadcast(room, 'action', { handId: h.handId, seat, kind, action: res.action, amount: res.amount, stack: p.stack, bet: p.currentBet, pot: core.pot, currentBet: core.currentBet });
+        // [BD_DRAW_LOG_0_10_97] 바둑이 — 자리마다 아침·점심·저녁에 바꾼 장수(공개 정보: 모두가 DRAW 액션으로 이미 받는 숫자). 다시 접속해도 표시가 이어지게 판 상태에 둔다
+        const drawNo = res.action === 'DRAW' && core.isDrawing() ? core.drawNo : 0;
+        if (drawNo >= 1 && drawNo <= 3) { const d = (h.draws || (h.draws = {})); (d[seat] || (d[seat] = [null, null, null]))[drawNo - 1] = res.amount; }
+        this._broadcast(room, 'action', { handId: h.handId, seat, kind, action: res.action, amount: res.amount, stack: p.stack, bet: p.currentBet, pot: core.pot, currentBet: core.currentBet, ...(drawNo ? { drawNo } : {}) });
         this._drive(room);
     }
 
@@ -1474,9 +1888,11 @@ class TableServer {
         room.showable = null;
         if (rec.holes) {
             const open = f.holes || {}, seats = {};
+            // [BD_NO_WIN_SHOW_0_10_97] 바둑이 기권승(쇼다운 없음) — 이긴 사람은 카드를 보여 주지 않는다(사용자 요청 12-06). 폴드한 사람은 그대로
+            const noShow = room.rules.game === 'badugi' && f.type === 'uncontested' && f.result ? Number(f.result.winner) : -1;
             for (const k of Object.keys(rec.holes)) {
                 const seat = Number(k), who = room.seats[seat];
-                if (!who || open[k] || !Array.isArray(rec.holes[k]) || !rec.holes[k].length) continue;
+                if (!who || open[k] || seat === noShow || !Array.isArray(rec.holes[k]) || !rec.holes[k].length) continue;
                 seats[seat] = { who, hole: rec.holes[k], shown: false };
             }
             if (Object.keys(seats).length) room.showable = { handId: h.handId, seed: rec.seed, deck: rec.deck, seats, until: this.clock.now() + RESULT_PAUSE_MS };
@@ -1488,7 +1904,7 @@ class TableServer {
         // [SD_LOOK_0_10_52] 쇼다운은 카드를 확인할 시간 1초 더(운영 요청 11-27) — 화면 app.js 결과 걷기(SD_LOOK_MS)와 같은 값
         const sdMs = f.type === 'showdown'
             ? (h.runout ? showdownMs(h.runout.n, h.runout.stages) : showdownMs(Object.keys(f.holes || {}).length, null)) + SD_LOOK_MS : 0;
-        this._afterHand(room, h.seats, sdMs);
+        this._afterHand(room, h.seats, sdMs, rec.stacksStart);
     }
 
     _abort(room, reason) {
@@ -1502,9 +1918,11 @@ class TableServer {
         this._afterHand(room);
     }
 
-    _afterHand(room, played = [], extraMs = 0) {
+    _afterHand(room, played = [], extraMs = 0, stacksStart = null) {
+        if (room.rules.mode === 'sng') return this._sngAfterHand(room, played, extraMs, stacksStart);   // [SNG_0_10_92]
         for (const s of room.seats) if (s && s.topups && s.topups.length) this._applyTopups(room, s);   // [TOPUP_0_10_30] 판이 끝났다 — 기다리던 추가 바이인을 먼저(올인으로 0 이 됐어도 칩이 생겨 정산되지 않는다)
         this._settleTips(room);
+        for (const s of room.seats) if (s && s.washAsk) this._applyWash(room, s);   // [WASH_0_10_94] 판이 끝난 그때 칩의 2/3
         room.settling = true;   // [READY_SESSION_0_10_6] 아래에서 한꺼번에 게이트를 본다(자리마다 따로 보지 않게)
         for (const s of room.seats) {
             if (!s) continue;
@@ -1552,7 +1970,7 @@ class TableServer {
         const owe = ss && OWE_REASONS.has(reason) && s.stack > 0 ? { chips: round3(s.stack), until: ss.endsAt } : null;
         if (owe) this.owed.set(room.id + '|' + s.odcId, owe);
         this._settle({ roomId: room.id, tid: s.tid, sessionId: s.sessionId, odcId: s.odcId, buyIn: s.buyIn, currency: s.currency,
-            cashOut: s.stack, rakePaid: s.rakePaid, hands: s.hands, reason, ...(owe ? { owe: owe.chips, oweUntil: owe.until } : {}) });
+            cashOut: s.stack, rakePaid: s.rakePaid, hands: s.hands, reason, ...(owe ? { owe: owe.chips, oweUntil: owe.until } : {}), ...(room.rules.mode === 'sng' ? { mode: 'sng' } : {}) });
         this._send(s, 'settled', { cashOut: s.stack, reason });
         for (const c of s.clients) c.end();
         this._broadcast(room, 'seat', { seat: { seat: s.seat, empty: true } });
@@ -1572,6 +1990,7 @@ class TableServer {
         if (room.hand) { room.closing = true; return; }
         room.closing = true;
         if (room.startTimer) { this.clock.clearTimeout(room.startTimer); room.startTimer = null; }
+        this._autoClear(room);   // [AUTO_START_0_10_100]
         this._clearSessionTimers(room);   // [READY_SESSION_0_10_6]
         if (room.session) { this._sessionLog(room, 'end', 'close'); room.session = null; }   // [SESSION_LOG_0_10_45] 게임 시간 도중 테이블이 닫혔다
         for (const s of room.seats) if (s) (s.held ? this._release(room, s, 'table-' + reason) : this._unseat(room, s, 'table-' + reason));
@@ -1590,7 +2009,8 @@ class TableServer {
     sweep() {
         const now = this.clock.now();
         for (const room of [...this.rooms.values()]) {
-            if (this._timeOver(room) && !room.hand) this._close(room, 'time');
+            if (room.sng && !room.sng.startedAt && !room.closing && now > room.rules.sng.startAt + SNG_NO_START_MS) this._sngCancel(room);   // [SNG_0_10_92]
+            else if (this._timeOver(room) && !room.hand) this._close(room, 'time');
             else if (room.emptySince && now - room.emptySince > EMPTY_ROOM_MS) this._close(room, 'empty');
         }
     }
@@ -1614,7 +2034,7 @@ class TableServer {
         if (s.goneTimer) { this.clock.clearTimeout(s.goneTimer); s.goneTimer = null; }   // 다시 붙었다
         client.onClose(() => {
             s.clients.delete(client);
-            if (!s.clients.size && room.seats[s.seat] === s) this._armGone(room, s);
+            if (!s.clients.size && room.seats[s.seat] === s) { this._armGone(room, s); this._sngGoneTurn(room, s); }
         });
         client.send('snapshot', this.snapshot(room, s));
         return true;
@@ -1632,7 +2052,7 @@ class TableServer {
     _publicSeat(room, s) {
         return { seat: s.seat, nickname: s.nickname, avatar: s.avatar, country: s.country || '', stack: s.stack, sitout: s.sitout, ...(s.bombOut ? { bombOut: true } : {}), awayUntil: s.sitout ? (s.awayUntil || 0) : 0, leaving: s.leaving, keys: s.keys, connected: s.clients.size > 0,
             busted: !!s.held || (this._busted(s) && !(room.hand && room.hand.seats.includes(s.seat))), rebuy: s.rebuy,
-            bi: s.bi || 0, biNew: s.rebuy === 'done' ? (s.biNew || 0) : 0, biAmt: s.biAmt || 0, ...(s.netBase !== null && s.netBase !== undefined ? { pnl0: round3(s.netBase - (s.seatIn || 0)) } : {}), choosing: !!s.choosing, repick: !!(s.reseat || (s.pickable && !s.dealt)), reseat: !!s.reseat };   // [SEAT_CHOOSE_0_10_26]   // [PROFILE_STATS_0_10_11] 프로필 창 — 바이인 합계(좌석표에 이미 공개된 금액의 합)   // [BUYIN_UNITS_0_10_4] 표시용 — 합계·방금 받은 개수   // [REBUY_0_10_1]
+            bi: s.bi || 0, biNew: s.rebuy === 'done' ? (s.biNew || 0) : 0, biAmt: s.biAmt || 0, ...(s.netBase !== null && s.netBase !== undefined ? { pnl0: round3(s.netBase - (s.seatIn || 0)) } : {}), choosing: !!s.choosing, repick: !!(s.reseat || (s.pickable && !s.dealt)), reseat: !!s.reseat, ...(s.held && s.sngWaitUntil ? { sngWait: s.sngWaitUntil } : {}), ...(s.washOut > 0 ? { wash: s.washOut } : {}) };   // [WASH_0_10_94] 이 자리에서 워싱한 칩(프로필 손익에 더한다)   // [SNG_0_10_92] 리바인 기다리는 시각   // [SEAT_CHOOSE_0_10_26]   // [PROFILE_STATS_0_10_11] 프로필 창 — 바이인 합계(좌석표에 이미 공개된 금액의 합)   // [BUYIN_UNITS_0_10_4] 표시용 — 합계·방금 받은 개수   // [REBUY_0_10_1]
     }
 
     _publicHand(room) {
@@ -1646,6 +2066,7 @@ class TableServer {
             commitments: h.commitments, deckCommit: h.deckCommit, seedCommit: h.seedCommit, nextSeedCommit: room.seedCommit,
             toAct: h.toAct, q: h.q, deadline: h.deadline, dark: h.dark || [],
             ...(h.bomb ? { bomb: h.bomb, antes: h.antes } : {}),   // [BOMB_POT_0_10_31]
+            ...(h.draws ? { draws: h.draws } : {}),   // [BD_DRAW_LOG_0_10_97]
         };
     }
 
@@ -1653,9 +2074,9 @@ class TableServer {
     snapshot(room, s) {
         const h = room.hand;
         return {
-            room: { id: room.id, name: room.rules.name, game: room.rules.game || 'holdem', sb: room.rules.sb, bb: room.rules.bb, maxPlayers: room.rules.maxPlayers, rake: room.rules.rake, turnSec: room.rules.turnSec, endsAt: room.rules.endsAt, sessionMin: room.rules.sessionMin || 0, tip: room.rules.tip || 0, tipGive: room.rules.tipGive || 0, sizeNext: room.sizeNext || 0 },
+            room: { id: room.id, name: room.rules.name, game: room.rules.game || 'holdem', sb: room.rules.sb, bb: room.rules.bb, maxPlayers: room.rules.maxPlayers, rake: room.rules.rake, turnSec: room.rules.turnSec, endsAt: room.rules.endsAt, sessionMin: room.rules.sessionMin || 0, tip: room.rules.tip || 0, tipGive: room.rules.tipGive || 0, sizeNext: room.sizeNext || 0, ...(room.rules.mode === 'sng' ? { mode: 'sng' } : {}), ...(room.rules.noWash ? { noWash: true } : {}) },
             tableId: room.tableId, seedCommit: room.seedCommit, engine: this.engine.call('info').keys,
-            me: s && { seat: s.seat, odcId: s.odcId, nickname: s.nickname, stack: s.stack, buyIn: s.buyIn, unit: s.unit, bi: s.bi || 0, rebuy: s.rebuy, currency: s.currency, display: s.display, keys: s.keys, sitout: s.sitout, ...(s.bombOut ? { bombOut: true } : {}), awayUntil: s.sitout ? (s.awayUntil || 0) : 0, timeBank: s.timeBank, tipN: s.tipN, darkNext: s.darkNext, ready: !!s.ready, choosing: !!s.choosing },
+            me: s && { seat: s.seat, odcId: s.odcId, nickname: s.nickname, stack: s.stack, buyIn: s.buyIn, unit: s.unit, bi: s.bi || 0, rebuy: s.rebuy, currency: s.currency, display: s.display, keys: s.keys, sitout: s.sitout, ...(s.bombOut ? { bombOut: true } : {}), awayUntil: s.sitout ? (s.awayUntil || 0) : 0, timeBank: s.timeBank, tipN: s.tipN, darkNext: s.darkNext, ready: !!s.ready, choosing: !!s.choosing, washN: (room.washN && room.washN.get(s.odcId)) || 0, washUsed: !!(room.washUsed && room.washUsed.get(s.odcId) === this._washKey(room)), washAsk: !!s.washAsk },   // [WASH_0_10_94]
             seats: room.seats.map((x) => (x ? this._publicSeat(room, x) : null)),
             hand: this._publicHand(room),
             hole: s && h && h.seats.includes(s.seat) ? { handId: h.handId, envelope: h.envelopes[s.seat] || null } : null,
@@ -1664,8 +2085,26 @@ class TableServer {
             bombVote: s && room.session && room.session.vote ? room.session.vote.votes.get(s.odcId) || null : null,   // [BOMB_POT_0_10_31] 내 표만
             watch: this._watchInfo(room),   // [WATCH_0_10_20] 지금 관전 중인 방장
             watchList: this._watchList(room),   // [WATCH_LIST_ALL_0_10_87] 관전 중인 사람 이름 — 앉은 회원도
+            ...(room.sng ? { sng: this._sngInfo(room) } : {}),   // [SNG_0_10_92]
         };
     }
+}
+
+/**
+ * [SNG_0_10_92] 싯앤고 레벨 — 첫 판 시각부터 levelSec 마다 한 단계. 레벨표가 끝나면 마지막 레벨에서 단계마다 2배(최대 2^20).
+ * @returns { level(1~), sb, bb, nextAt, nextSb, nextBb }
+ */
+function sngBlinds(R, i) {
+    const L = R.levels;
+    if (i < L.length) return L[i];
+    const f = 2 ** Math.min(20, i - L.length + 1), last = L[L.length - 1];
+    return [round3(last[0] * f), round3(last[1] * f)];
+}
+function sngLevelAt(R, startedAt, now) {
+    const ms = R.levelSec * 1000;
+    const i = Math.max(0, Math.floor((now - startedAt) / ms));
+    const [sb, bb] = sngBlinds(R, i), [nextSb, nextBb] = sngBlinds(R, i + 1);
+    return { level: i + 1, sb, bb, nextAt: startedAt + (i + 1) * ms, nextSb, nextBb };
 }
 
 /**
@@ -1691,7 +2130,8 @@ function sizeMap(occupied, from, to) {
  *   그 사이·직후에 콘솔이 서명한 좌석표(옛 인원·새 인원)도 앉을 수 있어야 한다. 앉는 자리는 테이블 인원 안에서만(join). 새 테이블은 좌석표 인원으로 연다
  */
 function sameRules(a, b) {
-    return (a.game || 'holdem') === (b.game || 'holdem') && a.sb === b.sb && a.bb === b.bb && a.rake.percent === b.rake.percent && a.rake.minPot === b.rake.minPot && (a.rake.unit || 0) === (b.rake.unit || 0) && (a.rake.cap || 0) === (b.rake.cap || 0);   // [TURN15_0_10_29] 차례 시간은 비교하지 않는다 — 열린 테이블은 처음 시간 그대로, 새 테이블부터 새 시간(콘솔이 기본값을 바꿔도 앉는 길이 막히지 않게)
+    return (a.game || 'holdem') === (b.game || 'holdem') && a.sb === b.sb && a.bb === b.bb && a.rake.percent === b.rake.percent && a.rake.minPot === b.rake.minPot && (a.rake.unit || 0) === (b.rake.unit || 0) && (a.rake.cap || 0) === (b.rake.cap || 0)
+        && (a.mode || '') === (b.mode || '') && C.stableStringify(a.sng || null) === C.stableStringify(b.sng || null);   // [SNG_0_10_92] 싯앤고 규칙(레벨표·시작 칩·시각)까지 같아야   // [TURN15_0_10_29] 차례 시간은 비교하지 않는다 — 열린 테이블은 처음 시간 그대로, 새 테이블부터 새 시간(콘솔이 기본값을 바꿔도 앉는 길이 막히지 않게)
 }
 
-module.exports = { TableServer, TableError, TicketError, sizeMap };
+module.exports = { TableServer, TableError, TicketError, sizeMap, sngLevelAt };

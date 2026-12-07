@@ -69,6 +69,35 @@ export function handNameFor(hole, board, omaha) {
     return five ? liveHandName(five) : '';
 }
 
+/**
+ * [BADUGI_0_10_96] 바둑이 진행 중 족보 — 엔진 BadugiEvaluator 와 같은 규칙·같은 문구("Made 7-5-3-A", "Base 4-3-A", "Golf 4-3-2-A").
+ * 화면 표시용(승패는 엔진). 또 버릴 카드를 고르기 쉽게 족보에 든 카드 위치(keep)를 함께 준다
+ * @param {string[]} cards @returns {{ name: string, keep: number[], count: number } | null}
+ */
+const B_RANK = { A: 1, T: 10, J: 11, Q: 12, K: 13 };
+const B_NAME = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K'];
+export function badugiHand(cards) {
+    const cs = (cards || []).map((c, i) => (c ? { i, r: B_RANK[c[0]] || Number(c[0]), s: c[1] } : null)).filter(Boolean);
+    if (!cs.length) return null;
+    let best = null;
+    for (let m = 1; m < (1 << cs.length); m++) {
+        const pick = cs.filter((_c, k) => (m >> k) & 1);
+        if (new Set(pick.map((c) => c.s)).size !== pick.length || new Set(pick.map((c) => c.r)).size !== pick.length) continue;
+        const rs = pick.map((c) => c.r).sort((a, b) => b - a);
+        const k = best && pick.length === best.pick.length ? rs.findIndex((v, j) => v !== best.rs[j]) : -1;
+        if (!best || pick.length > best.pick.length || (k >= 0 && rs[k] < best.rs[k])) best = { pick, rs };   // 장수가 많은 쪽, 같으면 높은 카드부터 낮은 쪽
+    }
+    const n = best.pick.length, key = [...best.rs].reverse().join('-');
+    const word = n === 4 ? (key === '1-2-3-4' ? 'Golf' : key === '1-2-3-5' ? 'Second' : key === '1-2-4-5' ? 'Third' : 'Made') : n === 3 ? 'Base' : n === 2 ? 'Two-base' : 'No-base';
+    return { name: `${word} ${best.rs.map((r) => B_NAME[r]).join('-')}`, keep: best.pick.map((c) => c.i), count: n };
+}
+const B_WORDS = {
+    ko: { Golf: '골프', Second: '세컨드', Third: '써드', Made: '메이드', Base: '베이스', 'Two-base': '투베이스', 'No-base': '노베이스' },
+    ja: { Golf: 'ゴルフ', Second: 'セカンド', Third: 'サード', Made: 'メイド', Base: 'ベース', 'Two-base': 'ツーベース', 'No-base': 'ノーベース' },
+    zh: { Golf: '高尔夫', Second: '第二', Third: '第三', Made: '成牌', Base: '三张', 'Two-base': '两张', 'No-base': '单张' },
+    vi: { Golf: 'Golf', Second: 'Nhì', Third: 'Ba', Made: 'Đủ bộ', Base: 'Ba lá', 'Two-base': 'Hai lá', 'No-base': 'Một lá' },
+};
+
 /** 엔진 족보 문구("Pair of 8s", "Two Pair, As and Ks", "Full House, 7s full of 2s") → 화면 문구("Pair, 8's" …) */
 export function prettyRank(desc) {
     const d = String(desc || '').trim();
@@ -86,11 +115,13 @@ export function prettyRank(desc) {
     return d;
 }
 
+const BADUGI_RE = /^(Golf|Second|Third|Made|Base|Two-base|No-base) ([A2-9TJQK](?:-[A2-9TJQK])*)$/;   // [BADUGI_0_10_96]
 const BIG = [[/royal/i, 'ROYAL FLUSH'], [/straight flush/i, 'STRAIGHT FLUSH'], [/four of a kind/i, 'FOUR OF A KIND'], [/full house/i, 'FULL HOUSE'],
     [/flush/i, 'FLUSH'], [/straight/i, 'STRAIGHT'], [/three of a kind/i, 'THREE OF A KIND'], [/two pair/i, 'TWO PAIR'], [/pair/i, 'ONE PAIR'], [/high card/i, 'HIGH CARD']];
 /** 큰 글씨 — "8 ONE PAIR", "A,K TWO PAIR" */
 export function bigHandName(pretty) {
     const d = String(pretty || '');
+    if (BADUGI_RE.test(d)) return d.toUpperCase();   // [BADUGI_0_10_96] 「MADE 7-5-3-A」
     const hit = BIG.find(([re]) => re.test(d));
     if (!hit) return '';
     const label = hit[1];
@@ -153,6 +184,8 @@ const HAND_WORDS = {
 export function localHand(pretty, lang) {
     const W = HAND_WORDS[lang];
     const d = String(pretty || '').trim();
+    const bm = d.match(BADUGI_RE);   // [BADUGI_0_10_96] 「Made 7-5-3-A」 → 「메이드 7-5-3-A」
+    if (bm) return `${(B_WORDS[lang] && B_WORDS[lang][bm[1]]) || bm[1]} ${bm[2]}`;
     if (!W || !d) return d;
     const m = d.match(/^(Royal Flush|Straight Flush|Four of a Kind|Full House|Three of a Kind|Two Pair|High Card|Straight|Flush|Pair)(?:,\s*(.*))?$/);
     if (!m) return d;

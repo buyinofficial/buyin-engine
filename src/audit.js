@@ -17,7 +17,7 @@ function imageOf(appCompose) {
 /** 카드 비밀에 관련된 파일만 */
 const READ = [
     ['PROOF.md', 'section 1 "Card secrecy" — the claim and where each step is in the code'],
-    ['src/Engine.js', '`startHand`: the deck is made inside the engine and each player\'s hole cards (two in hold\'em, four or five in Omaha — `HandCore` `holeCount`, same code path) are sealed to that player\'s key; `_closeHand`: the full record exists only after the hand'],
+    ['src/Engine.js', '`startHand`: the deck is made inside the engine and each player\'s hole cards (two in hold\'em, four or five in Omaha, four in Badugi — `HandCore` `holeCount`, same code path) are sealed to that player\'s key; `act` → `_sealHole` (0.10.96, Badugi): after a draw that player\'s new hand is sealed again to the same key fixed at the start of the hand, and only the number of cards drawn is public; `_closeHand`: the full record exists only after the hand'],
     ['src/crypto.js', '`sealEnvelope`: ECDH(engine key, player key) → HKDF → AES-256-GCM'],
     ['src/table/TableServer.js', '`_startHand`: each sealed envelope goes only to its own seat; `snapshot`: no other player\'s cards; `_emote`, `_chat`, `_timeBank`: relayed to the same table only, never stored or sent to the console, no cards or chips; `_tip`: needs the sender\'s signature, moved after the hand, written to the chain; `_hold` (0.10.1): a seat with 0 chips is settled at once and only held for the same player, who comes back with a new seat ticket (`join`) — the only other way to add chips is `_topup` (0.10.30): a console-signed top-up ticket for the seat already taken, added between hands and written to the chain; `_joinWatch`, `_watchCommand`: a host watching the table gets no hole-card envelope and can only chat; `resume`: returning to a seat needs the signature of the key the seat was taken with; `_finish`: the record goes to the console after the result is sent to the table'],
     ['src/server.js', 'there is no operator route: no game commands and no record export'],
@@ -45,7 +45,7 @@ function auditReport(info, records, keyCount, base, opts = {}) {
     const tag = a && a.composeHash ? `?v=${a.composeHash.slice(0, 16)}` : `?v=${info.version}`;
     const self = (p) => `${base}${p}${tag}`;
     const L = [];
-    L.push(`# BUY-IN hold'em and Omaha — can anyone but the player see the cards during a hand?`);
+    L.push(`# BUY-IN hold'em, Omaha and Badugi — can anyone but the player see the cards during a hand?`);
     L.push('');
     L.push(`This text is produced by the game engine itself, from inside a TEE (Intel TDX confidential VM on Phala Cloud). Give it to an AI as is. It contains no code: it names the public source to investigate and the live values to check it against. The same report as HTML: ${self('/ai.html')} · the file list as JSON: ${self('/review/manifest.json')}.`);
     L.push('');

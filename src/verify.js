@@ -51,6 +51,7 @@ function verifyRecord(record, sig, engineSigJwk) {
             peek: record.peek, allowUnsigned: record.allowUnsigned, rake: record.rake, strictOrder: !!record.strictOrder,
             game: record.game || 'holdem',   // [OMAHA_0_10_23] 오마하 — 같은 규칙(홀 4·5장, 팟 리밋, 홀 2 + 보드 3)으로 다시 계산
             ...(record.bomb ? { bomb: record.bomb } : {}),   // [BOMB_POT_0_10_31] 붐팟 — 앤티·프리플랍 베팅 없음
+            ...(record.shortAllIn ? { shortAllIn: true } : {}),   // [SHORT_ALLIN_0_10_98] 모자란 올인 규칙(TDA). 없는 옛 판은 예전 규칙
         });
         for (const e of record.log || []) {
             if (e.k === 'board') { core.advance(); continue; }
@@ -59,6 +60,7 @@ function verifyRecord(record, sig, engineSigJwk) {
             core.apply({
                 k: e.k, q: e.q, seat: e.seat, action: e.action, amount: e.amount, reason: e.reason, res: e.res,
                 sig: a.sig, pre: a.pre, rc: a.rc,
+                ...(e.d ? { discard: e.d } : {}),   // [BADUGI_0_10_96] 바꾸기 — 버린 카드(서명 대상). 받은 카드(g)는 다시 계산해 log 비교로 맞춘다
             });
         }
         const type = record.result && record.result.type;

@@ -168,7 +168,7 @@ class Engine {
      * 새 판. 운영 서버가 좌석·스택·버튼 위치를 넘긴다. 엔진이 블라인드를 걷고 카드를 나눈다.
      * @returns 판 번호, 공개 약속, 좌석별 홀카드 봉투, 다음 판 씨앗 약속
      */
-    startHand({ tableId, handNo, seats, dealer, sb, bb, smallBlind, bigBlind, peek, rake, strictOrder, game, bomb }) {
+    startHand({ tableId, handNo, seats, dealer, sb, bb, smallBlind, bigBlind, peek, rake, strictOrder, game, bomb, level }) {
         const t = this._table(tableId);
         if (t.liveHandId) {
             const live = this.hands.get(t.liveHandId);
@@ -204,6 +204,9 @@ class Engine {
             bombAnte = Number(bomb);
             if (!validMoney(bombAnte) || bombAnte >= MAX_MONEY || (rakeRule.unit === 1 && !Number.isInteger(bombAnte))) throw new HandError('input', 'bad bomb ante');
         }
+        // [SNG_0_10_92] 싯앤고 블라인드 레벨(1~) — 판 기록에 남아 그 판 블라인드가 어느 레벨인지 누구나 본다(블라인드 값 자체는 smallBlind·bigBlind)
+        const sngLevel = level === undefined || level === null ? 0 : Number(level);
+        if (sngLevel && !(Number.isInteger(sngLevel) && sngLevel >= 1 && sngLevel <= 1000)) throw new HandError('input', 'bad level');
         // 키가 없는 좌석(접속 안 한 토너먼트 참가자 등)도 판에는 들어간다 — 카드는 아무에게도 안 나가고(봉투 없음),
         // 칩이 나가는 액션은 서명이 없으니 할 수 없다. 운영 서버가 대신 할 수 있는 건 체크·폴드뿐이다.
         for (const s of list) {
@@ -222,7 +225,8 @@ class Engine {
         }
         // [OMAHA_0_10_23] 게임 — holdem(기본) · plo4 · plo5. HandCore 가 모르는 값·카드가 모자란 인원은 거절한다
         const gameName = game === undefined || game === null || game === '' ? 'holdem' : String(game);
-        if (!['holdem', 'plo4', 'plo5'].includes(gameName)) throw new HandError('input', 'unknown game');
+        if (!['holdem', 'plo4', 'plo5', 'badugi'].includes(gameName)) throw new HandError('input', 'unknown game');   // [BADUGI_0_10_96]
+        if (gameName === 'badugi' && (bombAnte || sngLevel)) throw new HandError('input', 'no bomb pot or sit & go in badugi');
         const deck = cards.shuffledDeck(seed, handId, entropy);
         const { commitments, deckCommit } = cards.commitDeck(seed, handId, deck);
 
@@ -230,6 +234,7 @@ class Engine {
             handId, seed, deck, seats: list, dealer: Number(dealer), sb: Number(sb), bb: Number(bb),
             smallBlind, bigBlind, peek: !!peek, allowUnsigned: this.allowUnsigned, rake: rakeRule, strictOrder: !!strictOrder, game: gameName,
             ...(bombAnte ? { bomb: bombAnte } : {}),
+            shortAllIn: true,   // [SHORT_ALLIN_0_10_98] 모자란 올인은 베팅을 다시 열지 않는다(TDA) — 0.10.98 부터 모든 새 판
         });
 
         // 다음 판 씨앗은 지금 정해 약속만 알린다 — 이번 판 동안 회원들이 그 약속에 무작위 값을 보탠다
@@ -249,7 +254,7 @@ class Engine {
 
         this.hands.set(handId, {
             table: t, core, handNo: Number(handNo) || t.handNo, seedCommit, entropy, deckCommit, commitments,
-            startedAt: Date.now(), usedAt: Date.now(),
+            startedAt: Date.now(), usedAt: Date.now(), ...(sngLevel ? { level: sngLevel } : {}),
             keys: Object.fromEntries(list.map(s => [s.seat, t.keys.get(s.odcId) ? { sig: t.keys.get(s.odcId).sig, ecdh: t.keys.get(s.odcId).ecdh } : null])),
         });
         this._gc();
@@ -278,7 +283,18 @@ class Engine {
     act({ handId, entry }) {
         const h = this._hand(handId);
         const r = h.core.apply(entry || {});
-        return { ok: true, res: r.res, status: r.status, turn: h.core.turns };
+        const out = { ok: true, res: r.res, status: r.status, turn: h.core.turns };
+        // [BADUGI_0_10_96] 바둑이 카드 바꾸기 — 바꾼 장수는 공개, 바뀐 패 전체는 그 회원 키(판 시작 때 고정)로 다시 잠근 봉투로만
+        if (r.drew) out.draw = { seat: r.drew.seat, n: r.drew.n, envelope: this._sealHole(h, r.drew.seat, h.core.stage) };
+        return out;
+    }
+
+    /** [BADUGI_0_10_96] 판 시작 때의 그 좌석 키로 지금 패를 잠근다. 키가 없으면 엔진 안에만(dev 시험은 평문) */
+    _sealHole(h, seat, stage) {
+        const k = h.keys[seat];
+        const payload = { h: h.core.handId, seat, cards: h.core.holeOpenings(seat), stage };
+        if (k && k.ecdh) return C.sealEnvelope(this.ecdhKeys.privateKey, C.importPublicJwk(k.ecdh), h.core.handId, payload);
+        return this.allowUnsigned ? { v: 0, plain: payload } : null;
     }
 
     /** 다음 보드 — 이번 베팅 라운드가 규칙대로 끝났을 때만 */
@@ -339,8 +355,11 @@ class Engine {
             dealer: s.dealer, sb: s.sb, bb: s.bb, smallBlind: s.smallBlind, bigBlind: s.bigBlind, peek: h.core.peek, rake: h.core.rake,
             allowUnsigned: h.core.allowUnsigned,
             ...(h.core.strictOrder ? { strictOrder: true } : {}),
+            ...(h.core.shortAllIn ? { shortAllIn: true } : {}),   // [SHORT_ALLIN_0_10_98] 이 규칙으로 친 판 — verify 가 같은 규칙으로
             ...(h.core.game !== 'holdem' ? { game: h.core.game } : {}),   // [OMAHA_0_10_23] 홀덤 판 기록은 예전 모양 그대로
             ...(h.core.bomb ? { bomb: h.core.bomb, antes: s.antes } : {}),   // [BOMB_POT_0_10_31] 붐팟 판 — 앤티·규칙. 아닌 판은 예전 모양 그대로
+            ...(h.level ? { level: h.level } : {}),   // [SNG_0_10_92] 싯앤고 레벨. 아닌 판은 예전 모양 그대로
+            ...(h.core.badugi ? { ante: h.core.ante, antes: s.antes } : {}),   // [BADUGI_0_10_96] 앤티(= SB). 바꾸기 내역은 log 의 DRAW 줄(d 버린 카드 · g 받은 카드)
             blinds: s.blinds,
             holes: s.holes,
             board: s.board,

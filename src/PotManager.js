@@ -8,6 +8,7 @@
  */
 
 const HandEvaluator = require('./HandEvaluator');
+const Badugi = require('./BadugiEvaluator');   // [BADUGI_0_10_96]
 const { roundMoney, splitEvenly } = require('./money');   // [DECIMAL_STAKES_2026_08_30][MONEY_3DP_2026_09_13]
 
 class PotManager {
@@ -204,7 +205,8 @@ class PotManager {
                 holeCards: p.player.hand
             }));
 
-            const winners = HandEvaluator.determineWinners(playersWithHands, communityCards, omaha);
+            // [BADUGI_0_10_96] omaha === 'badugi' 면 바둑이 족보(로우, 보드 없음)
+            const winners = omaha === 'badugi' ? Badugi.determineWinners(playersWithHands) : HandEvaluator.determineWinners(playersWithHands, communityCards, omaha);
 
             // 팟 분배 (동점 시 균등 분배)
             // [DECIMAL_STAKES_2026_08_30] 칩이 소수가 되면서 나눗셈이 센트 아래로 떨어진다.

@@ -178,7 +178,8 @@ function playRandom(engine, h, players, rnd) {
         let action, amount = 0;
         if (x < 0.15) action = 'FOLD';
         else if (x < 0.5) action = canCheck ? 'CHECK' : 'CALL';
-        else if (x < 0.85) { action = 'RAISE'; amount = Math.round((core.currentBet + core.bigBlind * (1 + rnd() * 6)) * 1000) / 1000; if (core.rake.unit === 1) amount = Math.round(amount); }
+        else if (x < 0.85 && core.canRaise(p)) { action = 'RAISE';   // [SHORT_ALLIN_0_10_98] 모자란 올인 뒤에는 올인(→ 엔진이 콜로)만
+             amount = Math.round((core.currentBet + core.bigBlind * (1 + rnd() * 6)) * 1000) / 1000; if (core.rake.unit === 1) amount = Math.round(amount); }
         else action = 'ALL_IN';
         const q = core.turns;
         let entry;

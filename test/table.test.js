@@ -98,8 +98,18 @@ function playOne(env, rnd) {
         if (h.toAct === null) { clock.advance(10); continue; }
         const p = players.find((x) => x.seat === h.toAct);
         const t = lastTurn(p);
+        if (t.draw) {
+            // [BADUGI_0_10_96] 바꾸기 차례 — 내 봉투(가장 최근)를 열어 덱 위치로 버릴 카드를 고르고 서명한다
+            const ev = [...p.events].reverse().find((x) => x[0] === 'hole' && x[1] && x[1].handId === t.handId);
+            const pay = C.openEnvelope(p.ecdh.privateKey, C.importPublicJwk(env.engine.call('info').keys.ecdh), t.handId, ev[1].envelope);
+            const discard = pay.cards.map((x) => x.i).filter(() => rnd(2) === 0).sort((a, b) => a - b);
+            const r = server.command(p.token, { type: 'act', q: t.q, action: 'DRAW', discard, sig: C.sign(p.sig.privateKey, C.msgDraw(t.handId, t.q, discard)) });
+            assert.ok(r.ok, r.error);
+            continue;
+        }
         const choices = t.toCall > 0 ? ['FOLD', 'CALL', 'CALL', 'RAISE', 'ALL_IN'] : ['CHECK', 'CHECK', 'BET', 'ALL_IN'];
-        const action = choices[rnd(choices.length)];
+        let action = choices[rnd(choices.length)];
+        if (t.noRaise && action !== 'FOLD') action = t.toCall > 0 ? 'CALL' : 'CHECK';   // [BADUGI_0_10_96] 체크·콜한 사람은 올리기 없음
         const amount = action === 'RAISE' || action === 'BET' ? Math.min(t.maxBet, t.minRaise + rnd(6)) : 0;
         const r = server.command(p.token, { type: 'act', q: t.q, action, amount, sig: C.sign(p.sig.privateKey, C.msgAction(t.handId, t.q, action, amount)) });
         assert.ok(r.ok);
@@ -803,6 +813,43 @@ test('테이블: 준비 게이트 — 2명이 앉아도 모두 「준비 완료�
     assert.ok(room.hand, '둘 다 준비 — 시작');
 });
 
+test('[AUTO_START_0_10_100] 대기실 — 6명 이상 준비하면 나머지가 준비하지 않아도 30초 뒤 모두 함께 시작, 5명이면 기다림, 재는 중 6명 아래로 줄면 멈춤', () => {
+    const env = setupManual(8);
+    const { server, clock, players } = env;
+    const room = server.rooms.get('r1');
+    for (let i = 0; i < 5; i++) ready(env, players[i]);
+    clock.advance(60000);
+    assert.ok(!room.hand && room.gate, '5명 준비 — 시작 안 함');
+    assert.strictEqual(lastOf(players[0], 'gate').autoAt, 0);
+    ready(env, players[5]);
+    const g = lastOf(players[7], 'gate');
+    assert.strictEqual(g.autoNeed, 6);
+    assert.strictEqual(g.autoAt, clock.now() + 30000, '6명 준비 — 30초 재기 시작');
+    clock.advance(20000);
+    ready(env, players[5], false);   // 재는 중 5명으로
+    assert.strictEqual(lastOf(players[0], 'gate').autoAt, 0, '6명 아래 — 멈춤');
+    clock.advance(30000);
+    assert.ok(!room.hand, '멈춘 뒤 시작 안 함');
+    ready(env, players[5]);
+    clock.advance(29000);
+    assert.ok(!room.hand, '다시 처음부터 30초');
+    clock.advance(1000 + 3500);
+    assert.ok(room.hand, '30초 — 시작');
+    assert.strictEqual(room.hand.seats.length, 8, '준비하지 않은 2명도 판에 든다');
+    assert.strictEqual(room.gate, false);
+    assert.ok(!room.autoTimer && !room.autoGo, '판이 시작되면 자동 시작 표시는 지운다');
+});
+
+test('[AUTO_START_0_10_100] 모두 준비하면 종전대로 바로(3초) — 자동 시작을 기다리지 않는다', () => {
+    const env = setupManual(6);
+    const { server, clock, players } = env;
+    const room = server.rooms.get('r1');
+    for (let i = 0; i < 6; i++) ready(env, players[i]);
+    assert.strictEqual(lastOf(players[0], 'gate').autoAt, 0, '모두 준비 — 자동 시작 재지 않음');
+    clock.advance(3500);
+    assert.ok(room.hand);
+});
+
 test('테이블: 게임 시간 — 첫 판부터 재고, 3분 전 안내, 시간이 끝나면 마지막 3판 뒤 준비 게이트(정산·퇴장 없음), 다시 준비하면 새 시간 [READY_SESSION_0_10_6]', () => {
     const env = setupManual(2, { sessionMin: 10, endsAt: 1 });   // 옛 끝 시각(endsAt)이 지났어도 게임 시간이 있으면 방을 닫지 않는다
     const { server, clock, players, out } = env;
@@ -1144,7 +1191,7 @@ test('[WATCH_LIST_ALL_0_10_87] 누가 관전 중인지 — 방장·코드 관전
  *  - 남의 카드가 공개된 뒤에는 그 판에 베팅 차례가 오지 않는다
  *  - 콘솔로 가는 판 기록(hand-record)은 그 판 결과가 테이블에 나간 뒤에만, 정산서(settle)에는 카드가 없다
  */
-for (const [game, n, hole, maxPlayers] of [['holdem', 4, 2, 9], ['plo4', 4, 4, 9], ['plo5', 6, 5, 6]]) {
+for (const [game, n, hole, maxPlayers] of [['holdem', 4, 2, 9], ['plo4', 4, 4, 9], ['plo5', 6, 5, 6], ['badugi', 5, 4, 6]]) {   // [BADUGI_0_10_96]
     test(`[LEAK_GAMES_0_10_24] ${game} — 판 도중 남의 카드는 공개 전엔 어떤 이벤트·콘솔 전송에도 없다, 기록은 결과 뒤에만`, () => {
         const rnd = (k) => crypto.randomInt(k);
         const env = setup(n, { game, maxPlayers });
@@ -1174,9 +1221,21 @@ for (const [game, n, hole, maxPlayers] of [['holdem', 4, 2, 9], ['plo4', 4, 4, 9
                 p.holes[hid] = pay.cards.map((x) => x.c);
             }
             playOne(env, rnd);
+            // [BADUGI_0_10_96] 바꿔 받은 카드도 그 사람 카드 — 판 동안 받은 봉투를 모두 열어 더한다
+            for (const p of players) {
+                for (const ev of p.events.filter((x) => x[0] === 'hole' && x[1] && x[1].handId === hid && x[1].envelope)) {
+                    const pay = C.openEnvelope(p.ecdh.privateKey, corePub, hid, ev[1].envelope);
+                    assert.strictEqual(pay.cards.length, hole);
+                    p.holes[hid] = [...new Set([...(p.holes[hid] || []), ...pay.cards.map((x) => x.c)])];
+                }
+            }
             handsDone++;
         }
         assert.ok(handsDone >= 1);
+        if (game === 'badugi') {
+            const draws = players[0].events.filter((x) => x[0] === 'action' && x[1] && x[1].action === 'DRAW').length;
+            assert.ok(draws >= 5, 'badugi draws happened: ' + draws + ' in ' + handsDone + ' hands');
+        }
         let checked = 0;
         for (const p of players) {
             const byHand = {};
@@ -1623,7 +1682,7 @@ test('[BOMB_TEST_0_10_31] 시험용 다음 판 붐팟 — 콘솔 서명·개발 
     const recs = store.range(0, Number.MAX_SAFE_INTEGER).filter((e) => e.kind === 'hand' && e.record.bomb);
     assert.strictEqual(recs.length, 1);
     server.engine.mode = 'dstack';
-    assert.throws(() => server.bombTest(order('r1')), /development engine/, '운영 엔진은 거절');
+    assert.deepStrictEqual(server.bombTest(order('r1')), { found: true, left: 1 }, '[HOST_BOMB_0_10_101] 운영 엔진도 받는다');
 });
 
 test('[AVATAR_LIVE_0_10_32] 게임 중 프로필 그림 바꾸기 — 콘솔 서명·경로 검사·그 자리만', () => {
@@ -1865,4 +1924,198 @@ test('[ROOM_SIZE_0_10_89] 11 → 9 거절(10명) · 기다리는 동안 새 인�
     assert.deepStrictEqual(env2.server.setSize(sizeOrder(env2, { size: 11, prev: 11 })), { found: true, applied: false, cancelled: true });
     assert.ok(!room2.sizeNext);
     void clock; void room;
+});
+
+// ------------------------------------------------------------ [WASH_0_10_94] 워싱 — 앉은 채로 칩의 2/3 빼기
+const washCmd = (env, p, n) => env.server.command(p.token, { type: 'wash', n, sig: C.sign(p.sig.privateKey, C.msgWash(p.tableId, p.odcId, n)) });
+const noteOk = (env, x) => C.verify(C.importPublicJwk(env.engine.call('info').keys.sig), 'buyin-note-v1|' + C.stableStringify(x.note), x.sig);
+const foldOut = (env, room) => {
+    for (let g = 0; g < 40 && room.hand; g++) {
+        const h = room.hand; if (h.toAct === null) { env.clock.advance(10); continue; }
+        const p = env.players.find((x) => x.seat === h.toAct); const t = lastTurn(p);
+        env.server.command(p.token, { type: 'act', q: t.q, action: 'FOLD', amount: 0, sig: C.sign(p.sig.privateKey, C.msgAction(t.handId, t.q, 'FOLD', 0)) });
+    }
+};
+
+test('[WASH_0_10_94] 워싱 — 판 중이면 판이 끝난 뒤 그때 칩의 2/3 · 엔진 서명 정산서(사슬·콘솔) · 서명·번호 확인 · 한 번만 · 일어나면 남은 칩으로 정산', () => {
+    const env = setup(2);
+    const { server, clock, players, store, out } = env;
+    const room = server.rooms.get('r1');
+    clock.advance(5000);
+    assert.ok(room.hand);
+    const [A] = players;
+    const sA = room.seats[A.seat];
+    assert.throws(() => server.command(A.token, { type: 'wash', n: 1, sig: C.sign(players[1].sig.privateKey, C.msgWash(A.tableId, A.odcId, 1)) }), /bad wash signature/, '남의 서명');
+    assert.throws(() => washCmd(env, A, 2), /stale wash number/);
+    const r = washCmd(env, A, 1);
+    assert.deepStrictEqual(r, { ok: true, n: 1, pending: true });
+    const mid = sA.stack;
+    assert.throws(() => washCmd(env, A, 2), /already requested/);
+    foldOut(env, room);
+    assert.ok(!room.hand);
+    const w = out.filter((x) => x.kind === 'wash');
+    assert.strictEqual(w.length, 1);
+    const n = w[0].note;
+    assert.ok(noteOk(env, w[0]), '엔진 서명');
+    assert.strictEqual(n.amount, Math.floor(n.stackBefore * 2 / 3 * 1000 + 1e-9) / 1000, '2/3');
+    assert.strictEqual(room.seats[A.seat].stack, n.stackAfter);
+    assert.strictEqual(n.tid, sA.tid); assert.strictEqual(n.sessionId, sA.sessionId);
+    assert.ok(mid >= 0);
+    const kinds = store.range(0, Number.MAX_SAFE_INTEGER).map((e) => e.kind);
+    assert.ok(kinds.lastIndexOf('wash') > kinds.lastIndexOf('hand'), '사슬: 판 기록 뒤');
+    // 게임 시간이 없는 방은 이 테이블에서 한 번
+    assert.throws(() => washCmd(env, A, 2), /already washed/);
+    // 공개 좌석·내 정보
+    const snap = server.snapshot(room, room.seats[A.seat]);
+    assert.strictEqual(snap.me.washUsed, true); assert.strictEqual(snap.me.washN, 1);
+    assert.strictEqual(snap.seats.find((x) => x && x.seat === A.seat).wash, n.amount);
+    // 일어나면 남은 칩으로 정산(뺀 칩은 이미 나갔다)
+    const left = room.seats[A.seat].stack;
+    server.command(A.token, { type: 'leave' });
+    for (let i = 0; i < 40; i++) clock.advance(500);
+    const st = out.filter((x) => x.kind === 'settle').find((x) => x.note.sessionId === sA.sessionId);
+    assert.strictEqual(st.note.cashOut, left);
+});
+
+test('[NO_WASH_0_10_102] 워싱을 끈 방 — 엔진이 거절, 화면 정보에 noWash · 켠 방(기본)은 그대로', () => {
+    const env = setup(2, { noWash: true });
+    const { server, clock, players, out } = env;
+    const room = server.rooms.get('r1');
+    assert.strictEqual(room.rules.noWash, true);
+    clock.advance(5000);
+    foldOut(env, room);
+    const [A] = players;
+    assert.throws(() => washCmd(env, A, 1), /washing is off/);
+    assert.strictEqual(out.filter((x) => x.kind === 'wash').length, 0);
+    assert.strictEqual(server.snapshot(room, room.seats[A.seat]).room.noWash, true);
+    const env2 = setup(2);
+    const room2 = env2.server.rooms.get('r1');
+    assert.ok(!room2.rules.noWash);
+    assert.ok(!env2.server.snapshot(room2, room2.seats[env2.players[0].seat]).room.noWash);
+});
+
+test('[WASH_0_10_94] 판 밖이면 바로 · 원화 방은 원 단위로 내림(300만 → 200만) · 게임 시간(타임)이 바뀌면 다시 · 재시작해도 뺀 칩은 빠진 채 정산', () => {
+    const env = setup(2, { rake: { percent: 5, minPot: 4, unit: 1 } });
+    const { server, clock, players, out } = env;
+    const room = server.rooms.get('r1');
+    clock.advance(5000);
+    foldOut(env, room);
+    const [A] = players;
+    const s = room.seats[A.seat];
+    s.stack = 3000000;   // 판 밖 — 시험용으로 스택을 맞춘다
+    room.session = { startedAt: clock.now(), endsAt: clock.now() + 600000 };
+    const r = washCmd(env, A, 1);
+    assert.strictEqual(r.pending, false);
+    assert.strictEqual(s.stack, 1000000, '300만 → 200만 빼고 100만');
+    assert.strictEqual(out.filter((x) => x.kind === 'wash').pop().note.amount, 2000000);
+    assert.throws(() => washCmd(env, A, 2), /already washed/, '같은 타임 두 번째');
+    s.stack = 1000001;
+    room.session = { startedAt: clock.now() + 1, endsAt: clock.now() + 600000 };   // 다음 타임
+    washCmd(env, A, 2);
+    assert.strictEqual(out.filter((x) => x.kind === 'wash').pop().note.amount, 666667, '원 단위 내림');
+    assert.strictEqual(s.stack, 333334);
+    // 재시작 — 사슬로 다시 세면 워싱이 빠진 칩
+    const out2 = [];
+    new TableServer({ engine: new Engine({ mode: 'dev' }), store: new RecordStore(env.dir), consoleKey: env.consoleKeys.publicKey, outbox: (k, p) => out2.push({ kind: k, ...p }), clock });
+    const st = out2.filter((x) => x.kind === 'settle').find((x) => x.note.sessionId === s.sessionId);
+    assert.ok(st);
+    // 시험용으로 바꾼 스택(3,000,000·1,000,001)은 사슬에 없다 — 사슬 기준 스택에서 두 워싱 금액이 빠졌는지만 본다
+    const handEnd = env.store.range(0, Number.MAX_SAFE_INTEGER).filter((e) => e.kind === 'hand').pop().record.stacksEnd[A.seat];
+    assert.strictEqual(st.note.cashOut, handEnd - 2000000 - 666667);
+});
+
+test('[WASH_FIRST_0_10_95] 첫 게임 시간 전 대기실에서 한 워싱은 첫 게임 시간 몫 — 시작한 뒤 다시 안 된다', () => {
+    const env = setup(2);
+    const { server, players } = env;
+    const room = server.rooms.get('r1');
+    const [A] = players;
+    room.rules = { ...room.rules, sessionMin: 30 };
+    room.session = null; room.lastSessionStart = 0;
+    room.washUsed = new Map([[A.odcId, 'none']]);
+    room.washN = new Map([[A.odcId, 1]]);
+    server._sessionOnHandStart(room);
+    assert.ok(room.session && room.session.startedAt > 0);
+    assert.strictEqual(room.washUsed.get(A.odcId), 's' + room.session.startedAt, '첫 타임 열쇠로 옮김');
+    assert.throws(() => washCmd(env, A, 2), /already washed in this game time/);
+});
+
+// ---------------------------------------------------------------- [BD_0_10_97] 바둑이 수정(사용자 요청 12-06)
+function bdAct(server, p, t, action, amount = 0) {
+    return server.command(p.token, { type: 'act', q: t.q, action, amount, sig: C.sign(p.sig.privateKey, C.msgAction(t.handId, t.q, action, amount)) });
+}
+function bdDraw(env, p, t, k) {
+    const ev = [...p.events].reverse().find((x) => x[0] === 'hole' && x[1] && x[1].handId === t.handId);
+    const pay = C.openEnvelope(p.ecdh.privateKey, C.importPublicJwk(env.engine.call('info').keys.ecdh), t.handId, ev[1].envelope);
+    const discard = pay.cards.map((x) => x.i).slice(0, k).sort((a, b) => a - b);
+    return env.server.command(p.token, { type: 'act', q: t.q, action: 'DRAW', discard, sig: C.sign(p.sig.privateKey, C.msgDraw(t.handId, t.q, discard)) });
+}
+
+test('[BD_NO_TB_0_10_97] 바둑이 — 시간 연장(타임뱅크)은 거절, 홀덤은 그대로', () => {
+    const env = setup(3, { game: 'badugi', maxPlayers: 6 });
+    const { server, players, clock } = env;
+    waitHand(clock, () => server.rooms.get('r1'));
+    const room = server.rooms.get('r1');
+    const p = players.find((x) => x.seat === room.hand.toAct);
+    assert.throws(() => server.command(p.token, { type: 'timebank' }), /not in badugi/);
+    const env2 = setup(2);
+    waitHand(env2.clock, () => env2.server.rooms.get('r1'));
+    const r2 = env2.server.rooms.get('r1');
+    const q = env2.players.find((x) => x.seat === r2.hand.toAct);
+    assert.ok(env2.server.command(q.token, { type: 'timebank' }).ok, '홀덤 타임뱅크는 된다');
+});
+
+test('[BD_DRAW_LOG_0_10_97] 바둑이 — 아침·점심·저녁 바꾼 장수가 DRAW 액션(drawNo)과 판 상태(draws)에 남는다(다시 접속한 화면도)', () => {
+    const env = setup(3, { game: 'badugi', maxPlayers: 6 });
+    const { server, players, clock } = env;
+    waitHand(clock, () => server.rooms.get('r1'));
+    const room = server.rooms.get('r1');
+    const hid = room.hand.handId;
+    const want = {};   // seat -> [n1, n2, n3]
+    for (let guard = 0; guard < 200 && room.hand && room.hand.handId === hid; guard++) {
+        const h = room.hand;
+        if (h.toAct === null) { clock.advance(10); continue; }
+        const p = players.find((x) => x.seat === h.toAct);
+        const t = lastTurn(p);
+        if (t.draw) {
+            const k = (p.seat + t.draw) % 3;   // 자리·단계마다 다른 장수(0 = 스테이)
+            assert.ok(bdDraw(env, p, t, k).ok);
+            (want[p.seat] || (want[p.seat] = [null, null, null]))[t.draw - 1] = k;
+            const ev = [...players[0].events].reverse().find((x) => x[0] === 'action' && x[1].action === 'DRAW');
+            assert.strictEqual(ev[1].seat, p.seat);
+            assert.strictEqual(ev[1].drawNo, t.draw, 'DRAW 액션에 몇 번째 바꾸기인지');
+            assert.strictEqual(ev[1].amount, k);
+            assert.deepStrictEqual(server._publicHand(room).draws, want, '판 상태(다시 접속 snapshot)에 자리마다 세 칸');
+            continue;
+        }
+        assert.ok(bdAct(server, p, t, t.toCall > 0 ? 'CALL' : 'CHECK').ok);
+    }
+    assert.strictEqual(Object.keys(want).length, 3);
+    for (const v of Object.values(want)) assert.ok(v.every((x) => Number.isInteger(x)), '세 번 모두');
+    const bet = players[0].events.find((x) => x[0] === 'action' && x[1].handId === hid && x[1].action !== 'DRAW');
+    assert.ok(!('drawNo' in bet[1]), '베팅 액션에는 drawNo 없음');
+});
+
+test('[BD_NO_WIN_SHOW_0_10_97] 바둑이 기권승 — 이긴 사람은 카드 보여 주기 없음, 폴드한 사람은 그대로 · 홀덤 폴드승 승자는 그대로', () => {
+    const env = setup(3, { game: 'badugi', maxPlayers: 6 });
+    const { server, players, clock } = env;
+    waitHand(clock, () => server.rooms.get('r1'));
+    const room = server.rooms.get('r1');
+    const first = players.find((x) => x.seat === room.hand.toAct);
+    const t0 = lastTurn(first);
+    assert.ok(bdAct(server, first, t0, 'BET', t0.minRaise).ok, '삥');
+    while (room.hand) {
+        const p = players.find((x) => x.seat === room.hand.toAct);
+        assert.ok(bdAct(server, p, lastTurn(p), 'FOLD').ok);
+    }
+    assert.ok(room.showable && !room.showable.seats[first.seat], '승자 자리는 보여 줄 카드 목록에 없다');
+    assert.throws(() => server.command(first.token, { type: 'show', which: 'both' }), /nothing to show/);
+    const loser = players.find((x) => x !== first);
+    assert.strictEqual(server.command(loser.token, { type: 'show', which: 'both' }).cards, 4, '폴드한 사람은 4장 보여 줄 수 있다');
+    // 홀덤은 종전대로 폴드승 승자도
+    const env2 = setup(2);
+    waitHand(env2.clock, () => env2.server.rooms.get('r1'));
+    const r2 = env2.server.rooms.get('r1');
+    const a = env2.players.find((x) => x.seat === r2.hand.toAct), w = env2.players.find((x) => x !== a);
+    assert.ok(bdAct(env2.server, a, lastTurn(a), 'FOLD').ok);
+    assert.ok(r2.showable.seats[w.seat], '홀덤 폴드승 승자는 보여 줄 수 있다');
 });

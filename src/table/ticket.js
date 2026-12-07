@@ -6,7 +6,8 @@
  *
  * 본문 {
  *   v: 1, tid: 좌석표 번호(한 번만 쓴다), exp: 만료(ms),
- *   room: { id, name, sb, bb, maxPlayers, rake: { percent, minPot, unit? }, turnSec, endsAt, sessionMin?, unit?, tip?, tipGive?, game? },
+ *   room: { id, name, sb, bb, maxPlayers, rake: { percent, minPot, unit? }, turnSec, endsAt, sessionMin?, unit?, tip?, tipGive?, game?, mode?, sng?, noWash? },
+ *         mode·sng (선택) [SNG_0_10_92] 'sng' — 싯앤고 테이블(아래 sngRules). 칩은 돈이 아니고 결과는 엔진이 서명한 순위(sng-result)
  *         game  (선택) [OMAHA_0_10_23] holdem(기본) · plo4 · plo5 — 오마하는 팟 리밋, 족보는 홀 2 + 보드 3. plo5 는 카드 수 때문에 8인까지
  *         rake.unit (선택) 칩 최소 단위 1 — 원화 방. 블라인드·바이인이 정수여야 하고, 레이크·나눠 갖는 팟을 1 단위로 버린다 [CHIP_UNIT_0_10_6]
  *         sessionMin (선택) 방 게임 시간(분, 0~720) — 모두 준비하면 첫 판부터 재고, 끝나면 마지막 3판 뒤 준비 대기로 돌아간다.
@@ -77,15 +78,20 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
         tip: money(Number(r.tip)) ? Number(r.tip) : 0,
         // [TIP_FREE_0_10_88] 받는 회원에게 가는 팁 한 개 금액(칩) — 콘솔이 정한 값(원화 방 1,000, USDT 방은 1,000원만큼). 없으면 BB
         tipGive: money(Number(r.tipGive)) ? Number(r.tipGive) : 0,
-        game: ['plo4', 'plo5'].includes(String(r.game || '')) ? String(r.game) : 'holdem',   // [OMAHA_0_10_23]
+        game: ['plo4', 'plo5', 'badugi'].includes(String(r.game || '')) ? String(r.game) : 'holdem',   // [OMAHA_0_10_23] · [BADUGI_0_10_96]
+        // [NO_WASH_0_10_102] 방장이 방을 만들 때 워싱을 끈 방 — 있을 때만(옛 좌석표는 워싱 됨)
+        ...(r.noWash === true ? { noWash: true } : {}),
     };
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(room.id)) throw new TicketError('bad room id');
     if (!money(room.sb) || !money(room.bb) || room.sb >= room.bb) throw new TicketError('bad blinds');
     if (!Number.isInteger(room.maxPlayers) || room.maxPlayers < 2 || room.maxPlayers > 11) throw new TicketError('bad table size');
-    if (room.game === 'plo5' && room.maxPlayers > 8) throw new TicketError('bad table size');   // [OMAHA_0_10_23] 5장 × 9명 + 번·보드 8 > 52
+    if (room.game === 'plo5' && room.maxPlayers > 8) throw new TicketError('bad table size');
+    if (room.game === 'badugi' && room.maxPlayers > 6) throw new TicketError('bad table size');   // [BADUGI_0_10_96] 바둑이 최대 6인   // [OMAHA_0_10_23] 5장 × 9명 + 번·보드 8 > 52
     if (!(room.rake.percent >= 0 && room.rake.percent <= 20) || !(room.rake.minPot >= 0)) throw new TicketError('bad rake rule');
     if (room.rake.cap !== undefined && (!money(room.rake.cap) || (room.rake.unit === 1 && !Number.isInteger(room.rake.cap)))) throw new TicketError('bad rake cap');
     if (!(room.turnSec >= 5 && room.turnSec <= 120)) throw new TicketError('bad turn time');
+    // [SNG_0_10_92] 싯앤고 — 한 테이블, 블라인드가 레벨마다 오르고 한 명이 남을 때까지. 칩은 돈이 아니다(레이크·팁·추가 바이인·자리 비움 없음)
+    if (r.mode === 'sng') { room.mode = 'sng'; room.sng = sngRules(r.sng, room); }
     const player = {
         sessionId: String(pl.sessionId || ''), odcId: String(pl.odcId || ''),
         nickname: String(pl.nickname || '').slice(0, 24), avatar: String(pl.avatar || '').slice(0, 300),
@@ -101,6 +107,7 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
     if (room.rake.unit === 1 && ![room.sb, room.bb, ...(watch ? [] : [buyIn])].every(Number.isInteger)) throw new TicketError('amounts must be whole chips in this table');
     if (room.rake.unit === 1 && room.tip && !Number.isInteger(room.tip)) throw new TicketError('tip must be whole chips in this table');
     if (room.rake.unit === 1 && room.tipGive && !Number.isInteger(room.tipGive)) throw new TicketError('tip must be whole chips in this table');
+    if (room.mode === 'sng' && !watch && buyIn !== room.sng.startChips) throw new TicketError('sit & go buy-in must be the start chips');   // [SNG_0_10_92]
     // 화면 표시용 환산(예: 칩은 USDT, 화면은 원화) — 게임·정산 금액에는 쓰지 않는다
     const d = p.display || {};
     const display = { currency: String(d.currency || p.currency || '').slice(0, 8), rate: Number(d.rate) > 0 && Number(d.rate) < 1e7 ? Number(d.rate) : 1 };
@@ -124,6 +131,48 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
     const hist = !watch && hx ? { bi: Math.floor(fin(hx.bi, 0, 10000)), amt: fin(hx.amt, 0, 1e12), net: fin(hx.net, -1e12, 1e12) } : null;
     const carry = !watch && !topup ? Math.min(buyIn, fin(p.carry, 0, 1e12)) : 0;
     return { ...(topup ? { topup: true } : {}), ...(hist ? { hist } : {}), ...(carry > 0 ? { carry } : {}), tid: String(p.tid), exp: Number(p.exp), room, player, buyIn, seat, pick, currency: String(p.currency || '').slice(0, 8), display, ...(watch ? { watch: true } : {}), ...(guest ? { guest: true } : {}) };
+}
+
+/**
+ * [SNG_0_10_92] 싯앤고 규칙 — 좌석표 room.sng. 같은 방 좌석표는 모두 같은 값이어야 한다(sameRules).
+ *   levels      [[sb, bb], ...] 3~40개, 오름차순(sb < bb, 앞 레벨 이상). 첫 레벨 = room.sb·bb. 마지막 레벨 뒤에는 레벨마다 2배
+ *   levelSec    레벨 길이(초, 60~3600, 기본 300 = 5분) — 첫 판이 시작된 순간부터 엔진이 잰다
+ *   rebuySec    첫 판부터 리바인을 받는 시간(초, 0~14400, 0 = 리바인 없음, 기본 1800 = 30분)
+ *   rebuyWaitSec 칩 0 뒤 리바인을 기다리는 시간(초, 15~600, 기본 90)
+ *   startChips  시작 칩(= 참가·리바인 좌석표 buyIn)
+ *   entrants    모집 인원(2~테이블 인원) — 이만큼 앉으면 startAt 을 기다리지 않고 시작
+ *   startAt     시작 시각(ms) — 다 차지 않아도 이때 2명 이상이면 시작
+ * 레이크 0·팁 없음·게임 시간 없음·텍사스 홀덤만
+ */
+function sngRules(x, room) {
+    const g = x && typeof x === 'object' ? x : {};
+    const int = (v, lo, hi, def) => (v === undefined || v === null ? def : (Number.isInteger(v) && v >= lo && v <= hi ? v : NaN));
+    const levels = Array.isArray(g.levels) ? g.levels : [];
+    if (levels.length < 3 || levels.length > 40) throw new TicketError('bad sit & go levels');
+    let prev = [0, 0];
+    const out = levels.map((l) => {
+        const sb = Number(l && l[0]), bb = Number(l && l[1]);
+        if (!Array.isArray(l) || l.length !== 2 || !money(sb) || !money(bb) || sb >= bb || sb < prev[0] || bb < prev[1]) throw new TicketError('bad sit & go levels');
+        if (room.rake.unit === 1 && !(Number.isInteger(sb) && Number.isInteger(bb))) throw new TicketError('bad sit & go levels');
+        prev = [sb, bb];
+        return [sb, bb];
+    });
+    const sng = {
+        levels: out,
+        levelSec: int(g.levelSec, 60, 3600, 300),
+        rebuySec: int(g.rebuySec, 0, 14400, 1800),
+        rebuyWaitSec: int(g.rebuyWaitSec, 15, 600, 90),
+        startChips: Number(g.startChips),
+        entrants: int(g.entrants, 2, 11, NaN),
+        startAt: Number(g.startAt),
+    };
+    if ([sng.levelSec, sng.rebuySec, sng.rebuyWaitSec, sng.entrants].some(Number.isNaN)) throw new TicketError('bad sit & go rules');
+    if (!money(sng.startChips) || (room.rake.unit === 1 && !Number.isInteger(sng.startChips))) throw new TicketError('bad sit & go start chips');
+    if (sng.entrants > room.maxPlayers) throw new TicketError('bad sit & go entrants');
+    if (!(Number.isInteger(sng.startAt) && sng.startAt > 0 && sng.startAt < 1e14)) throw new TicketError('bad sit & go start time');
+    if (out[0][0] !== room.sb || out[0][1] !== room.bb) throw new TicketError('sit & go first level must be the table blinds');
+    if (room.rake.percent !== 0 || room.tip || room.tipGive || room.sessionMin || room.game !== 'holdem') throw new TicketError('sit & go table has no rake, tips or game time and is hold\'em only');
+    return sng;
 }
 
 /** 시험·콘솔 구현 참고용 — 콘솔 개인키로 좌석표를 만든다 */

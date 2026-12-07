@@ -18,14 +18,23 @@
  */
 
 const HandEvaluator = require('./HandEvaluator');
+const Badugi = require('./BadugiEvaluator');   // [BADUGI_0_10_96]
 const PotManager = require('./PotManager');
 /** [OMAHA_0_10_23] 게임 규칙 — 홀카드 수·팟 리밋 */
-const GAMES = { holdem: { hole: 2, potLimit: false }, plo4: { hole: 4, potLimit: true }, plo5: { hole: 5, potLimit: true } };
+const GAMES = { holdem: { hole: 2, potLimit: false }, plo4: { hole: 4, potLimit: true }, plo5: { hole: 5, potLimit: true },
+    badugi: { hole: 4, potLimit: false, draw: true } };   // [BADUGI_0_10_96] 한국식 바둑이 — 앤티, 베팅 4번 · 카드 바꾸기 3번, 하프 리밋, 로우
+const BADUGI_MAX_SEATS = 6;
+/** [BADUGI_0_10_96] 바둑이 단계 — 베팅 → 아침(draw1) → 베팅 → 점심(draw2) → 베팅 → 저녁(draw3) → 베팅 → 쇼다운 */
+const BADUGI_NEXT = { bet1: 'draw1', draw1: 'bet2', bet2: 'draw2', draw2: 'bet3', bet3: 'draw3', draw3: 'bet4' };
+const BADUGI_BETTING = ['bet1', 'bet2', 'bet3', 'bet4'];
+const BADUGI_DRAWS = ['draw1', 'draw2', 'draw3'];
 const { roundMoney, floorUnit } = require('./money');
-const { opening } = require('./cards');
+const { opening, Drbg } = require('./cards');
+const nodeCrypto = require('crypto');
 const C = require('./crypto');
 
 const ACTIONS = { FOLD: 'FOLD', CHECK: 'CHECK', CALL: 'CALL', BET: 'BET', RAISE: 'RAISE', ALL_IN: 'ALL_IN' };
+const DRAW = 'DRAW';   // [BADUGI_0_10_96] 카드 바꾸기 — 칩이 움직이지 않는다
 const BETTING = ['preflop', 'flop', 'turn', 'river'];
 const NEXT_STAGE = { preflop: 'flop', flop: 'turn', turn: 'river' };
 
@@ -60,12 +69,19 @@ class HandCore {
         this.peek = !!o.peek;
         this.allowUnsigned = !!o.allowUnsigned;
         this.strictOrder = !!o.strictOrder;
+        // [SHORT_ALLIN_0_10_98] TDA 규정 — 제대로 된 레이즈(직전 레이즈 폭 이상)가 못 되는 올인은 이미 행동한 사람에게 베팅을 다시 열지 않는다
+        //   (콜·폴드만, 그 뒤 쌓인 올인이 합쳐서 제대로 된 레이즈가 되면 다시 열림). 최소 레이즈도 마지막 「제대로 된 레이즈」 기준.
+        //   판 기록 shortAllIn 에 남아 verify 가 같은 규칙으로 — 0.10.97 이하 판(기록에 없음)은 예전 규칙(어떤 올인이든 다시 열림)으로 재현
+        this.shortAllIn = !!o.shortAllIn;
         // [OMAHA_0_10_23] 게임 — holdem(홀카드 2, 노리밋) / plo4·plo5(홀카드 4·5, 팟 리밋, 족보는 홀 2 + 보드 3). 판 기록에 남고 verify 도 같은 규칙
         this.game = o.game === undefined || o.game === null ? 'holdem' : String(o.game);
         if (!GAMES[this.game]) throw new HandError('input', 'unknown game');
         this.holeCount = GAMES[this.game].hole;
         this.potLimit = GAMES[this.game].potLimit;
-        this.omaha = this.holeCount > 2;
+        this.badugi = !!GAMES[this.game].draw;   // [BADUGI_0_10_96]
+        this.omaha = this.holeCount > 2 && !this.badugi;
+        // [BADUGI_0_10_96] 바둑이 베팅 상한 = 하프(현재 베팅 + (팟 + 콜) ÷ 2). 팟 리밋과 같은 길로 한도까지 자른다
+        this.limitCap = this.potLimit || this.badugi;
         const rk = o.rake || {};
         this.rake = { percent: Number(rk.percent) || 0, minPot: Number(rk.minPot) || 0 };
         if (Number(rk.unit) === 1) this.rake.unit = 1;   // [CHIP_UNIT_0_10_6] 원화 방 — 판 기록 rake 에 남아 verify 도 같은 단위로 다시 계산한다
@@ -73,6 +89,7 @@ class HandCore {
         // [BOMB_POT_0_10_31] 붐팟 — 블라인드 대신 모두 같은 앤티(bomb, 칩)를 내고, 프리플랍 베팅 없이 바로 플랍, 플랍부터 딜러 다음 사람이 먼저.
         //   앤티가 모자라면 가진 만큼 내고 올인. 판 기록 bomb·antes 에 남아 verify 가 같은 규칙으로 다시 계산한다
         if (o.bomb !== undefined && o.bomb !== null && Number(o.bomb) !== 0) {
+            if (this.badugi) throw new HandError('input', 'no bomb pot in badugi');
             const b = Number(o.bomb);
             if (!(Number.isFinite(b) && b > 0)) throw new HandError('input', 'bad bomb ante');
             this.bomb = b;
@@ -82,7 +99,11 @@ class HandCore {
         if (list.length < 2) throw new HandError('seats', 'at least two seats');
         this.order = list.map(s => s.seat);
         if (new Set(this.order).size !== this.order.length) throw new HandError('seats', 'duplicate seat');
-        if (list.length * this.holeCount + 8 > this.deck.length) throw new HandError('seats', 'not enough cards for this many seats');   // 번 3 + 보드 5
+        if (this.badugi) {
+            // [BADUGI_0_10_96] 보드·번 카드가 없다. 바꾼 카드가 모자라면 버린 카드를 다시 섞어 쓴다(_drawCard) — 6명 × 4장 = 24장이면 언제나 넉넉하다
+            if (list.length > BADUGI_MAX_SEATS) throw new HandError('seats', 'badugi is up to 6 seats');
+            this.peek = false;
+        } else if (list.length * this.holeCount + 8 > this.deck.length) throw new HandError('seats', 'not enough cards for this many seats');   // 번 3 + 보드 5
         this.seats = new Map();
         for (const s of list) {
             const stack = Number(s.stack);
@@ -110,11 +131,12 @@ class HandCore {
         // 차례 표시 — 마지막으로 차례를 쓴 좌석. 프리플랍은 BB 다음부터(헤즈업이면 딜러=SB 부터), 플랍부터는 딜러 다음부터
         this.pointer = o.bb;
 
-        this.stage = 'preflop';
+        this.stage = this.badugi ? 'bet1' : 'preflop';
         this.pot = 0;
-        this.currentBet = this.bomb ? 0 : this.bigBlind;          // 이전 게임 서버 6단계와 같다 (BB 가 모자라 올인해도 테이블 베팅은 BB) · [BOMB_POT_0_10_31] 붐팟은 0
-        this.lastRaiseAmount = this.bomb ? 0 : this.bigBlind;
+        this.currentBet = this.bomb || this.badugi ? 0 : this.bigBlind;          // 이전 게임 서버 6단계와 같다 (BB 가 모자라 올인해도 테이블 베팅은 BB) · [BOMB_POT_0_10_31] 붐팟은 0
+        this.lastRaiseAmount = this.bomb || this.badugi ? 0 : this.bigBlind;
         this.acted = new Set();
+        this.actedAt = new Map();                  // [SHORT_ALLIN_0_10_98] 좌석 → 마지막으로 행동한 때의 이번 라운드 베팅(currentBet)
         this.turns = 0;                            // 차례를 쓴 액션 수 — 서명에 들어가는 q
         this.board = [];                           // 공개된 보드의 덱 위치
         this.revealedHoles = new Set();            // 모두에게 공개된 홀카드 좌석
@@ -122,16 +144,27 @@ class HandCore {
         this.usedNonces = new Set();
         this.result = null;
 
-        if (this.bomb) this._postAntes(); else this._postBlinds();
+        if (this.badugi) {
+            // [BADUGI_0_10_96] 블라인드 없이 모두 앤티(= 테이블 SB) — 첫 베팅은 딜러 다음 사람부터, 첫 벳(삥)은 BB
+            this.ante = this.smallBlind;
+            this.pointer = this.dealer;
+            this.drawNo = 0;
+            this.drawn = new Set();        // 이번 바꾸기 단계에서 바꾸기를 마친 좌석
+            this.noRaise = new Set();      // 이번 베팅 라운드에 체크·콜한 좌석 — 한국식: 그 라운드에는 다시 올리지 못한다
+            this.muck = [];                // 버린 카드(덱 위치) — 덱이 바닥나면 이것을 다시 섞는다
+            this.stock = [];               // 다시 섞은 카드(덱 위치)
+            this.reshuffles = 0;
+            this._postAntes(this.ante);
+        } else if (this.bomb) this._postAntes(); else this._postBlinds();
         this._dealHoles();
     }
 
     /** [BOMB_POT_0_10_31] 붐팟 앤티 — 모두 같은 금액(모자라면 가진 만큼·올인). 이번 라운드 베팅(currentBet)이 아니라 죽은 돈(blind 와 같게 레이크 기준에 든다) */
-    _postAntes() {
+    _postAntes(ante = this.bomb) {
         this.antes = {};
         for (const seat of this.order) {
             const p = this.seats.get(seat);
-            const a = Math.min(p.stack, this.bomb);
+            const a = Math.min(p.stack, ante);
             p.stack = roundMoney(p.stack - a);
             p.totalHandBet = a;
             p.blind = a;
@@ -195,7 +228,12 @@ class HandCore {
     }
 
     isBetting() {
-        return BETTING.includes(this.stage);
+        return this.badugi ? BADUGI_BETTING.includes(this.stage) : BETTING.includes(this.stage);
+    }
+
+    /** [BADUGI_0_10_96] 카드 바꾸기 단계인가 */
+    isDrawing() {
+        return this.badugi && BADUGI_DRAWS.includes(this.stage);
     }
 
     /**
@@ -209,6 +247,7 @@ class HandCore {
      */
     status() {
         if (this.stage === 'done' || this.stage === 'aborted') return this.stage;
+        if (this.badugi) return this._badugiStatus();
         if (this.stage === 'runout') return 'showdown';
         const active = this._active();
         const betting = active.filter(p => !p.isAllIn);
@@ -227,13 +266,39 @@ class HandCore {
     }
 
     /**
+     * [BADUGI_0_10_96] 바둑이 — 런아웃이 없다(올인해도 카드를 열지 않고 남은 바꾸기를 끝까지 한다).
+     *   바꾸기 단계: 살아 있는 사람(올인 포함)이 모두 바꾸면 advance. 베팅 단계: 더 베팅할 사람이 없으면 바로 다음 바꾸기(마지막이면 쇼다운)
+     */
+    _badugiStatus() {
+        const active = this._active();
+        if (active.length === 1) return 'uncontested';
+        if (this.isDrawing()) return active.every(p => this.drawn.has(p.seat)) ? 'advance' : 'continue';
+        const done = this.stage === 'bet4' ? 'showdown' : 'advance';
+        const betting = active.filter(p => !p.isAllIn);
+        if (betting.length === 0) return done;
+        if (betting.length === 1) return roundMoney(betting[0].currentBet) < roundMoney(this.currentBet) ? 'continue' : done;
+        const allMatched = betting.every(p => roundMoney(p.currentBet) === roundMoney(this.currentBet));
+        if (allMatched && betting.every(p => this.acted.has(p.seat))) return done;
+        return 'continue';
+    }
+
+    /**
      * 지금 차례인 좌석 — 베팅이 남았을 때(status=continue)만. 마지막 차례 좌석 다음부터 시계 방향으로,
      * 폴드·올인이 아니고 아직 행동하지 않았거나 콜할 금액이 남은 첫 좌석.
      */
     toAct() {
-        if (!this.isBetting() || this.status() !== 'continue') return null;
         const n = this.order.length;
         const start = this.order.indexOf(this.pointer);
+        if (this.isDrawing()) {
+            // [BADUGI_0_10_96] 바꾸기 차례 — 딜러 다음부터, 폴드하지 않은 사람(올인 포함) 중 아직 안 바꾼 첫 좌석
+            if (this.status() !== 'continue') return null;
+            for (let i = 1; i <= n; i++) {
+                const p = this.seats.get(this.order[(start + i) % n]);
+                if (!p.isFolded && !this.drawn.has(p.seat)) return p.seat;
+            }
+            return null;
+        }
+        if (!this.isBetting() || this.status() !== 'continue') return null;
         for (let i = 1; i <= n; i++) {
             const p = this.seats.get(this.order[(start + i) % n]);
             if (p.isFolded || p.isAllIn) continue;
@@ -247,13 +312,42 @@ class HandCore {
     }
 
     /**
+     * [SHORT_ALLIN_0_10_98] 이 좌석이 지금 올릴 수 있나(TDA). 아직 이번 라운드에 행동하지 않았으면 언제나 된다.
+     * 이미 행동했으면, 그 뒤로 올라간 금액이 「제대로 된 레이즈」(마지막 레이즈 폭, 최소 BB) 이상일 때만 — 모자란 올인은 콜·폴드만.
+     * 규칙을 켜지 않은 판(옛 기록)·바둑이(한국식 noRaise 따로)는 언제나 true
+     */
+    canRaise(p) {
+        if (!this.shortAllIn || this.badugi || !p) return true;
+        if (!this.acted.has(p.seat)) return true;
+        const faced = roundMoney(this.currentBet - (this.actedAt.get(p.seat) || 0));
+        return faced >= roundMoney(Math.max(this.lastRaiseAmount, this.bigBlind)) - 1e-9;
+    }
+
+    /** [SHORT_ALLIN_0_10_98] 올라간 베팅 처리 — 제대로 된 레이즈면 다시 열고, 모자란 올인이면 베팅만 올린다(이미 행동한 사람은 콜·폴드만) */
+    _raiseTo(p) {
+        const inc = p.currentBet - this.currentBet;
+        if (this.shortAllIn && !this.badugi && roundMoney(inc) < roundMoney(Math.max(this.lastRaiseAmount, this.bigBlind))) {
+            this.currentBet = p.currentBet;          // 모자란 올인 — 레이즈 폭·행동 기록 그대로
+            return;
+        }
+        this.lastRaiseAmount = inc;
+        this.currentBet = p.currentBet;
+        this.acted = new Set();
+    }
+
+    /**
      * [OMAHA_0_10_23] 이 좌석이 지금 올릴 수 있는 최대 베팅(이번 라운드 합계). 노리밋 = 가진 칩 전부.
      * 팟 리밋 = 현재 베팅 + (콜한 뒤의 팟) = currentBet + pot + 콜 금액 — 팟에는 이번 라운드 베팅까지 들어 있다
      */
     maxRaiseTo(p) {
         const all = roundMoney(p.stack + p.currentBet);
-        if (!this.potLimit) return all;
+        if (!this.limitCap) return all;
         const call = Math.max(0, roundMoney(this.currentBet - p.currentBet));
+        if (this.badugi) {
+            // [BADUGI_0_10_96] 하프 = 콜하고 (팟 + 콜) 의 절반 더 — 칩 단위 아래는 버린다. 팟이 작아 삥(최소 벳)보다 작으면 최소 벳까지는 된다
+            const half = roundMoney(this.currentBet + floorUnit((this.pot + call) / 2, this.rake.unit));
+            return Math.min(all, Math.max(half, this.calculateMinRaise()));
+        }
         return Math.min(all, roundMoney(this.currentBet + this.pot + call));
     }
 
@@ -277,6 +371,7 @@ class HandCore {
      *   reason 운영 서버 액션의 사유 (기록용)
      */
     apply(e) {
+        if (this.isDrawing()) return this._applyDraw(e);   // [BADUGI_0_10_96]
         if (!this.isBetting()) throw new HandError('stage', `not in a betting round (stage=${this.stage})`);
         const p = this.seats.get(Number(e.seat));
         if (!p) throw new HandError('seat', `seat ${e.seat} is not in this hand`);
@@ -294,6 +389,7 @@ class HandCore {
         }
 
         if (!['act', 'pre', 'rc', 'host'].includes(k)) throw new HandError('kind', `unknown kind ${k}`);
+        if (this.badugi && k === 'rc') throw new HandError('kind', 'no raise-commit in badugi');   // [BADUGI_0_10_96] 게이지 자동 레이즈 없음
         if (Number(e.q) !== this.turns) throw new HandError('turn', `stale turn q=${e.q} (engine ${this.turns})`);
         if (p.isFolded || p.isAllIn) throw new HandError('state', 'Invalid player state');
         if (this.strictOrder && p.seat !== this.toAct()) throw new HandError('turn', `seat ${p.seat} is not to act (seat ${this.toAct()} is)`);
@@ -303,6 +399,7 @@ class HandCore {
 
         const res = this._resolve(p, action, amount);
         this._checkRes(e, res);
+        if (this.badugi && (res.action === ACTIONS.CHECK || res.action === ACTIONS.CALL)) this.noRaise.add(p.seat);   // [BADUGI_0_10_96]
         this.turns++;
         this.pointer = p.seat;
         const entry = { k, q: Number(e.q), seat: p.seat, action, amount, res };
@@ -369,7 +466,7 @@ class HandCore {
     _committedRaise(p) {
         const maxBet = p.stack + p.currentBet;
         let target = Math.max(roundMoney(this.currentBet + this.pot * 0.25), this.calculateMinRaise());
-        if (this.potLimit) target = Math.min(target, this.maxRaiseTo(p));   // [OMAHA_0_10_23] 팟 한도 안에서
+        if (this.limitCap) target = Math.min(target, this.maxRaiseTo(p));   // [OMAHA_0_10_23] 팟 한도 안에서
         return target >= maxBet ? { action: ACTIONS.ALL_IN, amount: 0 } : { action: ACTIONS.RAISE, amount: target };
     }
 
@@ -377,6 +474,16 @@ class HandCore {
     _resolve(p, action, amountIn) {
         if (!Object.values(ACTIONS).includes(action)) throw new HandError('action', 'Invalid action');
         if (action === ACTIONS.CHECK && this.currentBet > p.currentBet) throw new HandError('action', 'Cannot check, must call or fold');
+        // [BADUGI_0_10_96] 한국식 — 이번 라운드에 체크·콜한 사람은 다시 올리지 못한다(콜·다이만). 올인은 콜 금액까지만
+        // [SHORT_ALLIN_0_10_98] 모자란 올인 뒤 이미 행동한 사람 — 레이즈 없음, 올인은 콜 금액까지만(가진 칩이 더 많으면 콜)
+        if (!this.canRaise(p)) {
+            if (action === ACTIONS.BET || action === ACTIONS.RAISE) throw new HandError('action', 'cannot raise: a short all-in did not reopen the betting');
+            if (action === ACTIONS.ALL_IN && roundMoney(p.stack + p.currentBet) > roundMoney(this.currentBet)) action = ACTIONS.CALL;
+        }
+        if (this.badugi && this.noRaise.has(p.seat)) {
+            if (action === ACTIONS.BET || action === ACTIONS.RAISE) throw new HandError('action', 'cannot raise after a check or call this round');
+            if (action === ACTIONS.ALL_IN && roundMoney(p.stack + p.currentBet) > roundMoney(this.currentBet)) action = ACTIONS.CALL;
+        }
 
         let amount = Number(amountIn);
         if (!isFinite(amount) || amount < 0) amount = 0;
@@ -420,7 +527,7 @@ class HandCore {
                 const minRaise = this.calculateMinRaise();
                 const targetBet = amount || minRaise;
                 let correctedBet = (targetBet < minRaise && p.stack + p.currentBet > minRaise) ? minRaise : targetBet;
-                if (this.potLimit) correctedBet = Math.min(correctedBet, this.maxRaiseTo(p));   // [OMAHA_0_10_23] 팟 리밋 — 한도보다 크면 한도까지
+                if (this.limitCap) correctedBet = Math.min(correctedBet, this.maxRaiseTo(p));   // [OMAHA_0_10_23] 팟 리밋 — 한도보다 크면 한도까지 · [BADUGI_0_10_96] 하프
                 betAmount = Math.min(p.stack, roundMoney(correctedBet - p.currentBet));
                 if (!(roundMoney(p.currentBet + Math.max(0, betAmount)) > roundMoney(this.currentBet))) {
                     const needR = roundMoney(this.currentBet - p.currentBet);
@@ -433,17 +540,13 @@ class HandCore {
                 p.currentBet += betAmount;
                 p.totalHandBet += betAmount;
                 this.pot += betAmount;
-                if (roundMoney(p.currentBet) > roundMoney(this.currentBet)) {
-                    this.lastRaiseAmount = p.currentBet - this.currentBet;
-                    this.currentBet = p.currentBet;
-                    this.acted = new Set();
-                }
+                if (roundMoney(p.currentBet) > roundMoney(this.currentBet)) this._raiseTo(p);   // [SHORT_ALLIN_0_10_98]
                 break;
             }
 
             case ACTIONS.ALL_IN: {
                 // [OMAHA_0_10_23] 팟 리밋 — 가진 칩이 팟 한도보다 많으면 올인은 「한도까지 레이즈」로(팟 한도를 넘는 올인은 없다)
-                if (this.potLimit && roundMoney(p.stack + p.currentBet) > this.maxRaiseTo(p) && this.maxRaiseTo(p) > this.currentBet) {
+                if (this.limitCap && roundMoney(p.stack + p.currentBet) > this.maxRaiseTo(p) && this.maxRaiseTo(p) > this.currentBet) {
                     return this._resolve(p, ACTIONS.RAISE, this.maxRaiseTo(p));
                 }
                 const othersAi = this._active().filter(o => o.seat !== p.seat);
@@ -463,11 +566,7 @@ class HandCore {
                 p.totalHandBet += betAmount;
                 p.stack = 0;
                 this.pot += betAmount;
-                if (p.currentBet > this.currentBet) {
-                    this.lastRaiseAmount = p.currentBet - this.currentBet;
-                    this.currentBet = p.currentBet;
-                    this.acted = new Set();
-                }
+                if (p.currentBet > this.currentBet) this._raiseTo(p);   // [SHORT_ALLIN_0_10_98]
                 break;
             }
         }
@@ -477,6 +576,7 @@ class HandCore {
             if (action !== ACTIONS.ALL_IN) finalAction = ACTIONS.ALL_IN;
         }
         this.acted.add(p.seat);
+        this.actedAt.set(p.seat, this.currentBet);   // [SHORT_ALLIN_0_10_98]
         return { action: finalAction, amount: betAmount };
     }
 
@@ -487,7 +587,85 @@ class HandCore {
         this.currentBet = 0;
         this.lastRaiseAmount = 0;
         this.acted = new Set();
+        this.actedAt = new Map();   // [SHORT_ALLIN_0_10_98]
         this.pointer = this.dealer;
+        if (this.badugi) { this.noRaise = new Set(); this.drawn = new Set(); }   // [BADUGI_0_10_96]
+    }
+
+    // ------------------------------------------------------------ [BADUGI_0_10_96] 카드 바꾸기
+
+    /** 바꿀 카드 한 장 — 덱 끝에서. 덱이 바닥나면 지금까지 버린 카드를 씨앗으로 다시 섞어(누구나 판 기록으로 재현) 거기서 꺼낸다 */
+    _drawCard() {
+        if (this.next >= 0) return this.next--;
+        if (!this.stock.length) {
+            if (!this.muck.length) throw new HandError('deck', 'deck exhausted');
+            const key = nodeCrypto.createHmac('sha256', Buffer.from(this.seed, 'hex')).update('pz-reshuffle-v1|' + this.handId + '|' + (++this.reshuffles)).digest();
+            const rng = new Drbg(key);
+            const list = this.muck.slice();
+            for (let i = list.length - 1; i > 0; i--) {
+                const j = rng.below(i + 1);
+                [list[i], list[j]] = [list[j], list[i]];
+            }
+            this.stock = list;
+            this.muck = [];
+        }
+        return this.stock.pop();
+    }
+
+    /**
+     * 바꾸기 차례 하나. e = { k:'act'|'host'|'leave', seat, q, action:'DRAW', discard:[덱 위치…], sig }
+     *   · 회원(act)은 버릴 카드 목록에 서명한다(msgDraw) — 운영 서버(host)는 「안 바꿈(빈 목록)」만 할 수 있다(시간 초과·자리 비움)
+     *   · 버린 자리에 새 카드를 같은 위치로 넣는다. 버린 카드는 그 뒤에 버린 더미로 — 자기가 방금 버린 카드를 다시 받지 않는다
+     *   · 바꾼 장수만 모두에게 알린다. 새 카드는 엔진이 그 회원 키로 다시 잠가 보낸다(Engine.act)
+     */
+    _applyDraw(e) {
+        const p = this.seats.get(Number(e.seat));
+        if (!p) throw new HandError('seat', `seat ${e.seat} is not in this hand`);
+        const k = String(e.k || '');
+        if (k === 'leave') {
+            if (p.isFolded || p.isAllIn) throw new HandError('state', 'leave: seat already folded or all-in');
+            p.isFolded = true;
+            const entry = { k, seat: p.seat, reason: e.reason || null, res: { action: ACTIONS.FOLD, amount: 0 } };
+            this._checkRes(e, entry.res);
+            this.log.push(entry);
+            return { res: entry.res, status: this.status() };
+        }
+        if (k !== 'act' && k !== 'host') throw new HandError('kind', `unknown kind ${k} in a draw`);
+        if (Number(e.q) !== this.turns) throw new HandError('turn', `stale turn q=${e.q} (engine ${this.turns})`);
+        if (p.isFolded || this.drawn.has(p.seat)) throw new HandError('state', 'Invalid player state');
+        if (this.strictOrder && p.seat !== this.toAct()) throw new HandError('turn', `seat ${p.seat} is not to act (seat ${this.toAct()} is)`);
+        if (String(e.action || '') !== DRAW) throw new HandError('action', 'draw stage takes DRAW only');
+        const raw = Array.isArray(e.discard) ? e.discard : [];
+        if (raw.length > this.holeCount) throw new HandError('input', 'too many cards to draw');
+        const discard = raw.map(Number).sort((a, b) => a - b);
+        if (discard.some(i => !Number.isInteger(i) || !p.hole.includes(i)) || new Set(discard).size !== discard.length) throw new HandError('input', 'can only discard your own cards');
+        let auth = null;
+        if (k === 'host') {
+            if (discard.length) throw new HandError('auth', 'host can only stand pat');
+        } else if (this.allowUnsigned && !p.sigKey && !e.sig) auth = { unsigned: true };
+        else {
+            if (!p.sigKey) throw new HandError('auth', 'no key registered for seat');
+            if (!C.verify(p.sigKey, C.msgDraw(this.handId, e.q, discard), e.sig)) throw new HandError('auth', 'bad draw signature');
+            auth = { sig: e.sig };
+        }
+        const res = { action: DRAW, amount: discard.length };
+        this._checkRes(e, res);
+        const got = [];
+        for (const i of discard) {
+            const pos = p.hole.indexOf(i);
+            const n = this._drawCard();
+            p.hole[pos] = n;
+            got.push(n);
+        }
+        this.muck.push(...discard);
+        this.drawn.add(p.seat);
+        this.turns++;
+        this.pointer = p.seat;
+        const entry = { k, q: Number(e.q), seat: p.seat, action: DRAW, d: discard, g: got, res };
+        if (auth) entry.auth = auth;
+        if (e.reason) entry.reason = String(e.reason);
+        this.log.push(entry);
+        return { res, status: this.status(), drew: { seat: p.seat, n: discard.length } };
     }
 
     _dealBoard(n) {
@@ -505,6 +683,14 @@ class HandCore {
     advance() {
         const st = this.status();
         if (st !== 'advance') throw new HandError('reveal', `board not due (status=${st}, stage=${this.stage})`);
+        if (this.badugi) {
+            // [BADUGI_0_10_96] 보드 없음 — 다음 단계(바꾸기 ↔ 베팅)로만. 판 기록 줄은 홀덤 보드와 같은 'board'(verify 가 advance 로 다시 돈다)
+            this._resetStreet();
+            this.stage = BADUGI_NEXT[this.stage];
+            if (this.isDrawing()) this.drawNo += 1;
+            this.log.push({ k: 'board', stage: this.stage });
+            return { stage: this.stage, cards: [] };
+        }
         this._resetStreet();
         const dealt = this._dealBoard(this.stage === 'preflop' ? 3 : 1);
         this.stage = NEXT_STAGE[this.stage];
@@ -600,7 +786,7 @@ class HandCore {
                 potPlayers.push({ seat, player: { hand: this._cards(p.hole), totalHandBet: p.totalHandBet, isFolded: p.isFolded } });
             }
         }
-        const winners = PotManager.calculateWinners(potPlayers, boardCards, this.pot, this.rake.unit, this.omaha);
+        const winners = PotManager.calculateWinners(potPlayers, boardCards, this.pot, this.rake.unit, this.badugi ? 'badugi' : this.omaha);   // [BADUGI_0_10_96]
 
         // 비긴 팟(두 명 이상이 나눈 팟)은 레이크 없음 — 한 명이 가져간 팟 금액만 레이크 기준
         const seatsByPot = new Map();
@@ -652,7 +838,8 @@ class HandCore {
 
         const hands = this._active().map(p => {
             let handRank = null;
-            if (p.hole.length >= 2 && boardCards.length === 5) {
+            if (this.badugi) handRank = Badugi.evaluate(this._cards(p.hole)).description;   // [BADUGI_0_10_96]
+            else if (p.hole.length >= 2 && boardCards.length === 5) {
                 const ev = HandEvaluator.evaluate(this._cards(p.hole), boardCards, this.omaha);
                 handRank = ev ? (ev.description || ev.rankName) : null;
             }
@@ -734,6 +921,7 @@ class HandCore {
             smallBlind: this.smallBlind, bigBlind: this.bigBlind,
             blinds: this.blinds,
             ...(this.bomb ? { bomb: this.bomb, antes: this.antes } : {}),   // [BOMB_POT_0_10_31]
+            ...(this.badugi ? { ante: this.ante, antes: this.antes } : {}),   // [BADUGI_0_10_96]
             holes: Object.fromEntries(this.order.map(s => [s, this._cards(this.seats.get(s).hole)])),
             board: this._cards(this.board),
             stacksStart: Object.fromEntries(this.order.map(s => [s, this.seats.get(s).startStack])),
@@ -745,6 +933,8 @@ class HandCore {
 }
 
 HandCore.ACTIONS = ACTIONS;
+HandCore.DRAW = DRAW;
+HandCore.GAMES = GAMES;
 HandCore.HandError = HandError;
 
 module.exports = HandCore;

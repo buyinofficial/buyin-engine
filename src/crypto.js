@@ -104,6 +104,11 @@ function msgRaiseCommit(handId, q) {
     return JSON.stringify(['pz-rc-v1', String(handId), Number(q)]);
 }
 
+/** [BADUGI_0_10_96] 바둑이 카드 바꾸기 — 이 판 q 번째 차례에 버릴 카드(덱 위치, 오름차순). 빈 목록 = 안 바꿈. 같은 서명을 다른 차례에 못 쓴다 */
+function msgDraw(handId, q, discard) {
+    return JSON.stringify(['pz-draw-v1', String(handId), Number(q), (discard || []).map(Number)]);
+}
+
 /** 다음 판 섞기에 보태는 무작위 값 — 그 판의 씨앗 약속(seedCommit)에 묶인다 */
 function msgEntropy(tableId, seedCommit, entropyHex) {
     return JSON.stringify(['pz-ent-v1', String(tableId), String(seedCommit), String(entropyHex)]);
@@ -125,6 +130,11 @@ function msgResume(tid, sigFp, ts) {
 /** 팁 — 이 테이블에서 n 번째로 보내는 팁(좌석마다 1부터, 한 번만 쓴다). 받는 쪽은 좌석 번호(화면은 남의 회원 ID 를 모른다). 금액은 그 방 BB 1개 */
 function msgTip(tableId, fromOdcId, n, toSeat, type, amount) {
     return JSON.stringify(['pz-tip-v1', String(tableId), String(fromOdcId), Number(n), Number(toSeat), String(type), Number(amount) || 0]);
+}
+
+/** [WASH_0_10_94] 워싱 — 이 테이블에서 n 번째 워싱 요청(회원마다 1부터, 한 번만 쓴다). 금액은 엔진이 판이 끝난 뒤 칩의 2/3 로 정한다 */
+function msgWash(tableId, odcId, n) {
+    return JSON.stringify(['pz-wash-v1', String(tableId), String(odcId), Number(n)]);
 }
 
 /** 내 판 기록 요청 — 그 판에 앉았던 키로만 받는다. ts 는 요청 시각(ms), 5분 안에서만 받는다 */
@@ -162,6 +172,6 @@ module.exports = {
     b64u, fromB64u, sha256, sha256hex, stableStringify,
     generateKeyPair, publicJwk, importPublicJwk, fingerprint,
     sign, verify,
-    msgRegister, msgKeyConfirm, msgAction, msgPreAction, msgRaiseCommit, msgEntropy, msgMine, msgJoin, msgResume, msgTip,
+    msgRegister, msgKeyConfirm, msgAction, msgDraw, msgPreAction, msgRaiseCommit, msgEntropy, msgMine, msgJoin, msgResume, msgTip, msgWash,
     sealEnvelope, openEnvelope,
 };

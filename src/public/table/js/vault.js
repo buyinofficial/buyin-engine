@@ -47,6 +47,8 @@ export const msg = {
     join: (tid, sigFp) => JSON.stringify(['pz-join-v1', String(tid), String(sigFp)]),
     resume: (tid, sigFp, ts) => JSON.stringify(['pz-resume-v1', String(tid), String(sigFp), Number(ts)]),   // [RESUME_0_10_11]
     mine: (sigFp, ts, handId) => JSON.stringify(['pz-mine-v1', String(sigFp), Number(ts), String(handId || '')]),
+    draw: (handId, q, discard) => JSON.stringify(['pz-draw-v1', String(handId), Number(q), (discard || []).map(Number)]),   // [BADUGI_0_10_96]
+    wash: (tableId, odcId, n) => JSON.stringify(['pz-wash-v1', String(tableId), String(odcId), Number(n)]),   // [WASH_0_10_94]
     tip: (tableId, fromOdcId, n, toSeat, type, amount) => JSON.stringify(['pz-tip-v1', String(tableId), String(fromOdcId), Number(n), Number(toSeat), String(type), Number(amount) || 0]),
 };
 
