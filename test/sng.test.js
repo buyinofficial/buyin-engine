@@ -291,3 +291,75 @@ test('[SNG_0_10_92] 모집 인원을 넘는 참가 거절 · 일반 방 동작�
         player: { sessionId: 'sess_plain_1234', odcId: 'u1', nickname: 'a' }, buyIn: 100 }, env.consoleKeys.privateKey), env.consoleKeys.publicKey, env.clock.now());
     assert.ok(!n.room.mode && !n.room.sng);
 });
+
+// ------------------------------------------------------------ [SNG_READY_0_10_104] 대기실 · [SNG_FORFEIT_0_10_104] 기권
+
+test('[SNG_READY_0_10_104] 참가 인원(expect)이 모두 들어와 모두 준비하면 시작 — 시작 시각 전이라도 · 준비 전엔 시작 시각이 지나도 판 없음', () => {
+    const env = setup({ sng: { entrants: 6, expect: 3 } });
+    const { server, clock } = env;
+    const ps = [0, 1, 2].map((i) => client(server, env.ticket(i)));
+    const room = server.rooms.get('s1');
+    assert.ok(room.gate, '첫 판 전 대기실');
+    const gate = [...ps[0].events].reverse().find((e) => e[0] === 'gate')[1];
+    assert.strictEqual(gate.sng.expect, 3);
+    assert.strictEqual(gate.sng.joined, 3);
+    server.command(ps[0].token, { type: 'ready' });
+    server.command(ps[1].token, { type: 'ready' });
+    clock.advance(70000);   // 시작 시각(60초 뒤)이 지났다 — 한 명이 준비 전이라 기다린다
+    assert.ok(!room.hand && room.gate);
+    assert.throws(() => server.command(ps[0].token, { type: 'forfeit' }), /not started/);
+    server.command(ps[2].token, { type: 'ready' });
+    clock.advance(3100);
+    assert.ok(room.hand, '모두 준비 → 3초 뒤 첫 판');
+    assert.ok(room.sng.startedAt > 0 && !room.gate);
+
+    // 모두 준비하면 시작 시각 전이라도
+    const env2 = setup({ sng: { entrants: 6, expect: 2 } });
+    const qs = [0, 1].map((i) => client(env2.server, env2.ticket(i)));
+    for (const q of qs) env2.server.command(q.token, { type: 'ready' });
+    env2.clock.advance(3100);
+    assert.ok(env2.server.rooms.get('s1').hand);
+});
+
+test('[SNG_READY_0_10_104] 안 들어온 사람이 있으면 시작 시각 + 3분에 들어온 사람끼리 · expect 가 모집 인원보다 크면 좌석표 거절', () => {
+    const env = setup({ sng: { entrants: 6, expect: 3 } });
+    const { server, clock } = env;
+    const ps = [0, 1].map((i) => client(server, env.ticket(i)));
+    for (const p of ps) server.command(p.token, { type: 'ready' });
+    const room = server.rooms.get('s1');
+    clock.advance(60000 + 2 * 60000);
+    assert.ok(!room.hand, '아직 3분 전');
+    clock.advance(65000 + 3100);
+    assert.ok(room.hand, '시작 시각 + 3분 — 2명이 시작');
+    assert.throws(() => setup({ sng: { entrants: 3, expect: 4 } }).server.join(setup({ sng: { entrants: 3, expect: 4 } }).ticket(0)), /expect|ticket/);
+});
+
+test('[SNG_FORFEIT_0_10_104] 기권 — 판 중이면 폴드 후 판이 끝나면 탈락(칩이 있어도) · 판 밖이면 바로 · 마지막 1명이면 서명된 결과', () => {
+    const env = setup({ sng: { entrants: 3, expect: 3, rebuySec: 0 } });
+    const { server, clock, out } = env;
+    const ps = [0, 1, 2].map((i) => client(server, env.ticket(i)));
+    for (const p of ps) server.command(p.token, { type: 'ready' });
+    clock.advance(3100);
+    const room = server.rooms.get('s1');
+    assert.ok(room.hand);
+    // 판 중 기권 — 그 자리 폴드, 판이 끝나야 탈락
+    const a = ps[0], sa = room.seats[a.seat];
+    const r = server.command(a.token, { type: 'forfeit' });
+    assert.ok(r.ok);
+    const hand = room.hand;
+    if (hand) assert.ok(server._core(hand).seats.get(a.seat).isFolded, '폴드');
+    for (let i = 0; i < 200 && room.hand === hand; i++) clock.advance(1000);
+    assert.ok(!room.seats[a.seat] || room.seats[a.seat] !== sa, '판이 끝나면 자리에서 빠진다');
+    const outA = a.events.find((e) => e[0] === 'sng-out');
+    assert.ok(outA && outA[1].forfeit && outA[1].place === 3, '3등(마지막) 기권 탈락');
+    assert.throws(() => client(server, env.ticket(0)), /eliminated/);
+    // 판 밖 기권 — 바로 탈락 → 남은 1명 우승
+    for (let i = 0; i < 30 && !room.hand; i++) clock.advance(500);
+    for (let i = 0; i < 200 && room.hand; i++) clock.advance(1000);
+    const b = ps[1];
+    if (room.seats[b.seat]) server.command(b.token, { type: 'forfeit' });
+    for (let i = 0; i < 200 && !out.some((x) => x.kind === 'sng-result'); i++) clock.advance(1000);
+    const res = out.find((x) => x.kind === 'sng-result');
+    assert.ok(res && noteOk(env.engine, res), '서명된 결과');
+    assert.strictEqual(res.note.places.find((p) => p.place === 1).odcId, 'u2');
+});

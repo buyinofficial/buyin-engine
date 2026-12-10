@@ -375,6 +375,71 @@ test('[RAKE_CAP_0_10_29] 레이크 상한 — 무작위 판 1000개, 판마다 �
     assert.ok(!engine.call('startHand', { ...base, rake: { percent: 5, minPot: 0, unit: 1, cap: 2.5 } }).ok);
 });
 
+test('[SEAT_RAKE_0_10_109] 회원별 레이크 % — 무작위 1000판 칩 보존·재현 검증, 같은 %면 종전과 같은 금액, 자리별 몫은 기준×% 비율, %를 고친 기록은 걸린다', () => {
+    const rnd = mulberry(20261209);
+    let higher = 0;
+    for (let i = 0; i < 1000; i++) {
+        const n = 2 + Math.floor(rnd() * 8);
+        const { engine, tableId, players } = setupTable(n);
+        const stacks = players.map(() => Math.round(50000 + rnd() * 900000));
+        const seatPct = {};
+        players.forEach((p) => { if (rnd() < 0.5) seatPct[String(p.seat)] = 6.5; });
+        const cap = rnd() < 0.3 ? 20000 : 0;
+        const rake = { percent: 5, minPot: 0, unit: 1, ...(cap ? { cap } : {}), ...(Object.keys(seatPct).length ? { seatPct } : {}) };
+        const h = start(engine, tableId, players, stacks, { smallBlind: 1000, bigBlind: 2000, rake });
+        const f = playRandom(engine, h, players, rnd);
+        assert.ok(f.ok, f.error);
+        const rk = f.record.result.rake;
+        const before = Object.values(f.record.stacksStart).reduce((s, v) => s + v, 0);
+        const after = Object.values(f.record.stacksEnd).reduce((s, v) => s + v, 0);
+        assert.strictEqual(before - after, rk.totalRake, '칩 보존');
+        assert.strictEqual(Math.round(rk.perSeat.reduce((s, x) => s + x.fee, 0)), Math.round(rk.totalRake), '자리 몫 합 = 총액');
+        if (cap) assert.ok(rk.totalRake <= cap);
+        if (Object.keys(seatPct).length) {
+            assert.deepStrictEqual(f.record.rake.seatPct, seatPct, '판 기록 규칙에 회원별 %');
+            // 기준이 같은 두 자리 — 6.5% 자리가 5% 자리보다 덜 내지 않는다(끝자리 1칩 차이 허용)
+            const a = rk.perSeat.find((x) => x.pct === 6.5 && x.basis > 0), b = rk.perSeat.find((x) => x.pct === 5 && a && x.basis === a.basis);
+            if (a && b && rk.totalRake > 10) { assert.ok(a.fee + 1 >= b.fee); if (a.fee > b.fee) higher++; }
+        }
+        const v = verifyRecord(f.record, f.sig, engine.call('info').keys.sig);
+        assert.ok(v.ok, v.errors.join('; '));
+    }
+    // 모든 자리 % 가 테이블 % 와 같으면 종전 계산과 같은 금액 — 같은 판 상태에서 두 계산을 직접 비교(무작위 베팅 2000가지)
+    {
+        const r = mulberry(4242);
+        for (let i = 0; i < 2000; i++) {
+            const n = 2 + Math.floor(r() * 8);
+            const { engine, tableId, players } = setupTable(n);
+            const h = start(engine, tableId, players, players.map(() => 10000000), { smallBlind: 1000, bigBlind: 2000, rake: { percent: 5, minPot: 0, unit: 1, ...(r() < 0.3 ? { cap: 20000 } : {}) } });
+            const core = engine.hands.get(h.handId).core;
+            for (const p of core.seats.values()) p.totalHandBet = r() < 0.2 ? 0 : Math.round(r() * 300000);
+            const base = r() < 0.5 ? null : Math.round(r() * 500000);
+            const plain = core._rakeFor(base);
+            core.rake.seatPct = {}; for (const p of core.seats.values()) core.rake.seatPct[String(p.seat)] = 5;
+            const same = core._rakeFor(base);
+            delete core.rake.seatPct;
+            assert.strictEqual(same.totalRake, plain.totalRake, `총액 같음 #${i}`);
+            assert.strictEqual(Math.abs(same.effectiveRate - plain.effectiveRate) < 1e-12, true);
+            same.perSeat.forEach((x, k) => assert.ok(Math.abs(x.fee - plain.perSeat[k].fee) <= 1, `자리 몫 끝자리 1칩 안 #${i}`));
+        }
+    }
+    // %를 고친 기록은 서명이 맞지 않는다
+    {
+        const { engine, tableId, players } = setupTable(2);
+        const h = start(engine, tableId, players, [900000, 900000], { smallBlind: 1000, bigBlind: 2000, rake: { percent: 5, minPot: 0, unit: 1, seatPct: { [players[0].seat]: 6.5 } } });
+        const f = playRandom(engine, h, players, mulberry(9));
+        const forged = JSON.parse(JSON.stringify(f.record)); forged.rake.seatPct[String(players[0].seat)] = 0;
+        assert.ok(!verifyRecord(forged, f.sig, engine.call('info').keys.sig).ok);
+    }
+    // 잘못된 값 — 범위 밖·판에 없는 자리
+    const { engine, tableId, players } = setupTable(2);
+    const base = { tableId, handNo: 1, seats: players.map((p) => ({ seat: p.seat, odcId: p.odcId, stack: 100 })), dealer: 0, sb: 0, bb: 1, smallBlind: 1, bigBlind: 2 };
+    assert.ok(!engine.call('startHand', { ...base, rake: { percent: 5, minPot: 0, seatPct: { [players[0].seat]: 25 } } }).ok);
+    assert.ok(!engine.call('startHand', { ...base, rake: { percent: 5, minPot: 0, seatPct: { 99: 6.5 } } }).ok);
+    assert.ok(!engine.call('startHand', { ...base, rake: { percent: 5, minPot: 0, seatPct: { [players[0].seat]: 6.555 } } }).ok);
+    assert.ok(higher > 20, `6.5% 자리가 더 낸 판 ${higher}`);
+});
+
 test('[BOMB_POT_0_10_31] 붐팟 — 모두 앤티(모자라면 올인), 프리플랍 베팅 없이 바로 플랍, 플랍은 딜러 다음부터 · 무작위 1000판 칩 보존·재현 검증', () => {
     // 정해진 판 — 3명, 한 명은 앤티보다 칩이 적다
     {

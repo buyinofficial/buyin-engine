@@ -480,7 +480,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #chat .chat-head .dot[hidden], .chat-m .dot[hidden] { display: none; }
 #chat .chat-lines { font-size: 12px; gap: 3px; }
 .chat-line .tm { color: rgba(255, 255, 255, .35); font-size: 10px; margin-left: 6px; }
-.chat-line .tr { margin-left: 6px; font-size: 10px; color: rgba(147, 197, 253, .85); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.chat-line .tr { font-size: 11px; color: rgba(147, 197, 253, .9); background: none; border: 0; padding: 3px 4px; margin: -3px 0 -3px 3px; cursor: pointer; text-decoration: underline; }
+.chat-line .tr:disabled { opacity: .6; cursor: default; text-decoration: none; }   /* [CHAT_TR_TAP_0_10_110] */
 .chat-m { display: none; }
 #table.mobile #chat-dock { display: none; }
 #table.mobile .chat-m { display: flex; position: absolute; z-index: 64; align-items: center; justify-content: center; border-radius: 50%; font-size: calc(20px * var(--k, 1));
@@ -2720,3 +2721,49 @@ body.watching #btn-vmark { display: none !important; }
 
 /* [TIP_ANYTIME_0_10_99] 내 차례 중에도 팁 연출이 바로 나온다 — 날아가는 선물·금액 딱지가 액션 버튼 누름을 막지 않게 */
 .gift-fx, .tip-badge { pointer-events: none; }
+
+/* [SNG_FORFEIT_0_10_104] 싯앤고 기권 확인 — 빨간 버튼 */
+#leave-ask.forfeit .la-yes{background:linear-gradient(180deg,#e0485e,#a8172c);color:#fff;border-color:#a8172c}
+
+/* [SNG_RESULT_POP_0_10_105] 싯앤고 결과 창 — 크림·금빛 카드(로비 싯앤고 카드와 같은 톤) · 등수 메달(금·은·동·남색) · 순위표 · 로비 버튼 */
+#sng-res[hidden]{display:none!important}
+#sng-res{position:fixed;inset:0;z-index:240;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(10,6,0,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#sng-res .sr-box{position:relative;width:min(400px,100%);max-height:calc(100svh - 36px);overflow:auto;padding:24px 22px 16px;border-radius:22px;text-align:center;color:#3a2600;isolation:isolate;
+  background:linear-gradient(160deg,#fffaf0 0%,#f8ecd0 46%,#fff8e6 70%,#e9d29a 100%);box-shadow:0 0 0 2px #d9ad4a,0 26px 64px rgba(0,0,0,.55),inset 0 0 0 1px #f3dc9f;
+  animation:sr-rise .4s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes sr-rise{from{transform:translateY(14px) scale(.96)}to{transform:none}}
+#sng-res .sr-rib{position:absolute;left:0;top:14px;padding:3px 12px 3px 10px;border-radius:0 12px 12px 0;background:linear-gradient(90deg,#b07a17,#f2cf6e 60%,#d7a33c);color:#2b1a00;font-size:12px;font-weight:900;letter-spacing:.06em;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#sng-res .sr-medal{--c1:#fff1bd;--c2:#e2ae3c;--c3:#a7701a;--ink:#3a2400;position:relative;width:96px;height:96px;margin:2px auto 8px;display:grid;place-items:center;animation:sr-pop .7s .08s cubic-bezier(.2,1.4,.4,1) both}
+#sng-res .sr-medal::before{content:"";position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle at 34% 28%,var(--c1),var(--c2) 52%,var(--c3));box-shadow:0 5px 14px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.6)}
+#sng-res .sr-medal svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#sng-res .sr-medal .lf{fill:none;stroke:var(--c3);stroke-width:2.2;stroke-linecap:round}
+#sng-res .sr-n{position:relative;font-size:34px;font-weight:900;color:var(--ink);letter-spacing:-.04em;line-height:1}
+#sng-res .silver .sr-medal{--c1:#fff;--c2:#c6ccd6;--c3:#7c8594;--ink:#263040}
+#sng-res .bronze .sr-medal{--c1:#ffe0c2;--c2:#d4925a;--c3:#8f5428;--ink:#3a1c06}
+#sng-res .navy .sr-medal{--c1:#c9d4ea;--c2:#3c4c74;--c3:#1b2541;--ink:#fff}
+@keyframes sr-pop{from{transform:scale(.4) rotate(-14deg);opacity:0}to{transform:none;opacity:1}}
+#sng-res .win .sr-medal::after{content:"";position:absolute;width:170px;height:170px;border-radius:50%;z-index:-1;background:repeating-conic-gradient(rgba(246,215,122,.4) 0deg 8deg,transparent 8deg 22deg);
+  -webkit-mask:radial-gradient(circle,#000 20%,transparent 70%);mask:radial-gradient(circle,#000 20%,transparent 70%);animation:sr-spin 18s linear infinite}
+@keyframes sr-spin{to{transform:rotate(360deg)}}
+#sng-res .sr-title{margin:0 0 4px;font-size:24px;font-weight:900;color:#2b1a00;letter-spacing:-.02em}
+#sng-res .sr-sub{margin:0 0 12px;font-size:14px;line-height:1.5;color:#6b5020;word-break:keep-all}
+#sng-res .sr-lh{margin:0 0 6px;font-size:12px;font-weight:800;color:#8a6420;text-align:left;letter-spacing:.02em}
+#sng-res .sr-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:5px;max-height:232px;overflow:auto}
+#sng-res .sr-list li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:11px;background:#fffdf6;border:1px solid #ead39a;font-size:14px;text-align:left}
+#sng-res .sr-list li.me{background:linear-gradient(90deg,#fff3c9,#fffaf0);border-color:#d9ad4a;box-shadow:inset 3px 0 0 #c8902a}
+#sng-res .sr-pl{min-width:48px;font-weight:900;color:#2b1a00}
+#sng-res .p1 .sr-pl{color:#a46d12}#sng-res .p2 .sr-pl{color:#5f6878}#sng-res .p3 .sr-pl{color:#8f5428}
+#sng-res .sr-nm{flex:1;min-width:0;font-weight:700;color:#3a2600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sng-res .sr-me,#sng-res .sr-ff{font-style:normal;font-size:11px;font-weight:900;padding:2px 7px;border-radius:999px}
+#sng-res .sr-me{background:#2b1a00;color:#f6d77a}
+#sng-res .sr-ff{background:#fde3e6;color:#a8172c}
+#sng-res .sr-note{margin:0 0 12px;font-size:13px;line-height:1.5;color:#7a5d26;word-break:keep-all}
+#sng-res .sr-go{width:100%;height:50px;border:0;border-radius:14px;cursor:pointer;font:inherit;font-size:16px;font-weight:900;color:#2b1a00;
+  background:linear-gradient(90deg,#b07a17,#f2cf6e 55%,#d7a33c);box-shadow:0 8px 18px rgba(164,116,28,.35),inset 0 1px 0 rgba(255,255,255,.5)}
+#sng-res .sr-cd{display:block;margin-top:8px;font-size:12px;color:#8a6420}
+#sng-res .sr-fx{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit;z-index:-1}
+#sng-res .sr-fx i{position:absolute;top:-10px;left:calc(var(--i) * 4.5% + 1%);width:6px;height:10px;border-radius:2px;opacity:0;background:linear-gradient(180deg,#fff3c4,#e0aa3c);
+  animation:sr-fall 2.4s calc(var(--i) * 37ms + .15s) cubic-bezier(.3,.6,.5,1) 1 both}
+#sng-res .sr-fx i:nth-child(3n){width:5px;height:5px;border-radius:50%}
+@keyframes sr-fall{0%{opacity:0;transform:translateY(0) rotate(0)}12%{opacity:1}100%{opacity:0;transform:translateY(360px) rotate(calc(var(--i) * 47deg))}}
+@media (prefers-reduced-motion:reduce){#sng-res .sr-box,#sng-res .sr-medal,#sng-res .sr-fx i,#sng-res .win .sr-medal::after{animation:none}}

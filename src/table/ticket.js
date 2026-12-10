@@ -96,6 +96,8 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
         sessionId: String(pl.sessionId || ''), odcId: String(pl.odcId || ''),
         nickname: String(pl.nickname || '').slice(0, 24), avatar: String(pl.avatar || '').slice(0, 300),
         country: /^[A-Z]{2}$/.test(String(pl.country || '')) ? String(pl.country) : '',   // [IP_FLAG_0_10_44] 표시용 — 칩·카드와 무관
+        // [SEAT_RAKE_0_10_109] 이 회원의 레이크 %(파트너사이트 규정, 콘솔 서명) — 없으면 테이블 레이크. 0~20, 소수 둘째 자리
+        ...(pl.rakePct !== undefined && pl.rakePct !== null ? (() => { const v = Number(pl.rakePct); if (!(v >= 0 && v <= 20) || Math.abs(v * 100 - Math.round(v * 100)) > 1e-6) throw new TicketError('bad player rake'); return { rakePct: v }; })() : {}),
     };
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(player.sessionId)) throw new TicketError('bad session id');
     if (!player.odcId || player.odcId.length > 64) throw new TicketError('bad player id');
@@ -142,6 +144,8 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
  *   startChips  시작 칩(= 참가·리바인 좌석표 buyIn)
  *   entrants    모집 인원(2~테이블 인원) — 이만큼 앉으면 startAt 을 기다리지 않고 시작
  *   startAt     시작 시각(ms) — 다 차지 않아도 이때 2명 이상이면 시작
+ *   expect      [SNG_READY_0_10_104] 참가 신청한 인원(2~entrants, 없으면 예전 동작) — 있으면 대기실: 이만큼 들어와 모두 「준비 완료」하면 시작,
+ *               안 들어온 사람이 있으면 startAt + 3분에 들어온 사람끼리(2명 이상) 시작
  * 레이크 0·팁 없음·게임 시간 없음·텍사스 홀덤만
  */
 function sngRules(x, room) {
@@ -166,6 +170,10 @@ function sngRules(x, room) {
         entrants: int(g.entrants, 2, 11, NaN),
         startAt: Number(g.startAt),
     };
+    if (g.expect !== undefined && g.expect !== null) {   // [SNG_READY_0_10_104] 옛 좌석표엔 없다 — 같은 방 좌석표끼리 값이 같아야(sameRules)
+        sng.expect = int(g.expect, 2, 11, NaN);
+        if (Number.isNaN(sng.expect) || sng.expect > sng.entrants) throw new TicketError('bad sit & go expect');
+    }
     if ([sng.levelSec, sng.rebuySec, sng.rebuyWaitSec, sng.entrants].some(Number.isNaN)) throw new TicketError('bad sit & go rules');
     if (!money(sng.startChips) || (room.rake.unit === 1 && !Number.isInteger(sng.startChips))) throw new TicketError('bad sit & go start chips');
     if (sng.entrants > room.maxPlayers) throw new TicketError('bad sit & go entrants');

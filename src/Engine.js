@@ -198,6 +198,19 @@ class Engine {
             if (!validMoney(cap) || cap >= MAX_MONEY || (rakeRule.unit === 1 && !Number.isInteger(cap))) throw new HandError('input', 'bad rake cap');
             rakeRule.cap = cap;
         }
+        // [SEAT_RAKE_0_10_109] 회원별 레이크 % — 그 회원이 들어온 파트너사이트의 규정(콘솔이 좌석표에 서명해 넣은 값). {자리: %}, 0~20%, 소수 둘째 자리.
+        //   이 판에 든 자리만, 판 기록 rake.seatPct 에 남아 verify 가 같은 규칙으로 다시 계산한다. 없으면 종전 모양 그대로(옛 판과 같음)
+        if (rake && rake.seatPct && typeof rake.seatPct === 'object') {
+            const inHand = new Set((seats || []).map((x) => Number(x && x.seat)));
+            const sp = {};
+            for (const [k, v] of Object.entries(rake.seatPct)) {
+                const seat = Number(k), pct = Number(v);
+                if (!Number.isInteger(seat) || !inHand.has(seat)) throw new HandError('input', 'bad seat rake seat');
+                if (!(pct >= 0 && pct <= 20) || Math.abs(pct * 100 - Math.round(pct * 100)) > 1e-6) throw new HandError('input', 'bad seat rake');
+                sp[String(seat)] = pct;
+            }
+            if (Object.keys(sp).length) rakeRule.seatPct = sp;
+        }
         // [BOMB_POT_0_10_31] 붐팟 앤티(칩) — 양수, 원화 방(칩 단위 1)은 정수
         let bombAnte = 0;
         if (bomb !== undefined && bomb !== null && Number(bomb) !== 0) {
@@ -254,7 +267,7 @@ class Engine {
 
         this.hands.set(handId, {
             table: t, core, handNo: Number(handNo) || t.handNo, seedCommit, entropy, deckCommit, commitments,
-            startedAt: Date.now(), usedAt: Date.now(), ...(sngLevel ? { level: sngLevel } : {}),
+            startedAt: Date.now(), usedAt: Date.now(), times: [], ...(sngLevel ? { level: sngLevel } : {}),
             keys: Object.fromEntries(list.map(s => [s.seat, t.keys.get(s.odcId) ? { sig: t.keys.get(s.odcId).sig, ecdh: t.keys.get(s.odcId).ecdh } : null])),
         });
         this._gc();
@@ -280,9 +293,20 @@ class Engine {
         return h;
     }
 
+    /**
+     * [ACT_TIMES_0_10_103] 판 기록 log 한 줄마다 일어난 시각(판 시작부터 ms) — 리플레이가 실제 게임과 같은 간격으로 보여 주게.
+     *   log 와 따로 둔다(verify 는 log 를 다시 계산해 그대로 비교하므로 log 줄은 바꾸지 않는다). 시각은 테이블의 모두가 이미 본 공개 정보
+     */
+    _stamp(h) {
+        if (!h.times) return;
+        const ms = Date.now() - h.startedAt;
+        while (h.times.length < h.core.log.length) h.times.push(ms);
+    }
+
     act({ handId, entry }) {
         const h = this._hand(handId);
         const r = h.core.apply(entry || {});
+        this._stamp(h);
         const out = { ok: true, res: r.res, status: r.status, turn: h.core.turns };
         // [BADUGI_0_10_96] 바둑이 카드 바꾸기 — 바꾼 장수는 공개, 바뀐 패 전체는 그 회원 키(판 시작 때 고정)로 다시 잠근 봉투로만
         if (r.drew) out.draw = { seat: r.drew.seat, n: r.drew.n, envelope: this._sealHole(h, r.drew.seat, h.core.stage) };
@@ -301,12 +325,15 @@ class Engine {
     board({ handId }) {
         const h = this._hand(handId);
         const r = h.core.advance();
+        this._stamp(h);
         return { ok: true, stage: r.stage, cards: r.cards, status: h.core.status(), turn: h.core.turns };
     }
 
     runout({ handId }) {
         const h = this._hand(handId);
-        return { ok: true, ...h.core.runout() };
+        const out = h.core.runout();
+        this._stamp(h);
+        return { ok: true, ...out };
     }
 
     /** 쇼다운 또는 폴드승으로 판을 끝낸다. 결과와 서명된 판 기록을 함께 준다 */
@@ -366,6 +393,7 @@ class Engine {
             stacksStart: s.stacksStart,
             stacksEnd: s.stacksEnd,
             log: s.log,
+            ...(h.times && h.times.length === s.log.length ? { times: h.times } : {}),   // [ACT_TIMES_0_10_103] log 줄마다 판 시작부터 ms
             result: s.result,
             nextSeedCommit: h.table.seedCommit,
         };

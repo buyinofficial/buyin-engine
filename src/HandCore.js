@@ -86,6 +86,11 @@ class HandCore {
         this.rake = { percent: Number(rk.percent) || 0, minPot: Number(rk.minPot) || 0 };
         if (Number(rk.unit) === 1) this.rake.unit = 1;   // [CHIP_UNIT_0_10_6] 원화 방 — 판 기록 rake 에 남아 verify 도 같은 단위로 다시 계산한다
         if (Number(rk.cap) > 0) this.rake.cap = Number(rk.cap);   // [RAKE_CAP_0_10_29] 한 판 레이크 상한
+        // [SEAT_RAKE_0_10_109] 회원별 레이크 % {자리: %} — 있으면 그 자리는 테이블 %대신 이 %로 계산(_rakeFor). 없으면 종전 그대로
+        if (rk.seatPct && typeof rk.seatPct === 'object' && Object.keys(rk.seatPct).length) {
+            this.rake.seatPct = {};
+            for (const [k, v] of Object.entries(rk.seatPct)) this.rake.seatPct[String(k)] = Number(v);
+        }
         // [BOMB_POT_0_10_31] 붐팟 — 블라인드 대신 모두 같은 앤티(bomb, 칩)를 내고, 프리플랍 베팅 없이 바로 플랍, 플랍부터 딜러 다음 사람이 먼저.
         //   앤티가 모자라면 가진 만큼 내고 올인. 판 기록 bomb·antes 에 남아 verify 가 같은 규칙으로 다시 계산한다
         if (o.bomb !== undefined && o.bomb !== null && Number(o.bomb) !== 0) {
@@ -748,6 +753,7 @@ class HandCore {
         let feeBase = contestedPot;
         if (rakeBase !== undefined && rakeBase !== null) feeBase = Math.max(0, Math.min(contestedPot, Number(rakeBase)));
         const out = { percent: this.rake.percent, minPot: this.rake.minPot, ...(this.rake.cap ? { cap: this.rake.cap } : {}), contestedPot, feeBase, totalRake: 0, effectiveRate: 0, perSeat };
+        if (this.rake.seatPct) return this._rakeSeat(out, perSeat, contestedPot, feeBase);   // [SEAT_RAKE_0_10_109]
         if (!(this.rake.percent > 0) || feeBase <= 0 || !perSeat.length || !contestedPot || contestedPot < this.rake.minPot) return out;
         const U = this.rake.unit;   // [CHIP_UNIT_0_10_6] 원화 방 1 — 레이크를 1원 단위로 버린다(없으면 0.001)
         // [RAKE_CAP_0_10_29] 상한이 있으면 그 판 레이크는 상한까지만 — 넘는 금액은 떼지 않는다. 사람별 몫은 줄어든 총액을 같은 비율로 나눈다
@@ -765,6 +771,38 @@ class HandCore {
             } else {
                 fee = floorUnit(x.basis * attrRate, U);
             }
+            accumulated = roundMoney(accumulated + fee);
+            x.fee = fee;
+        }
+        out.totalRake = perSeat.reduce((s, x) => s + x.fee, 0);
+        out.effectiveRate = feeBase > 0 ? (floorTotal / feeBase) : 0;
+        return out;
+    }
+
+    /**
+     * [SEAT_RAKE_0_10_109] 회원별 레이크 % 가 있는 판 — 자리마다 %(없으면 테이블 %).
+     *   판 비율 = Σ(기준 × 자리 %) ÷ Σ기준, 총액 = floor(레이크 대상 × 판 비율) (상한·최소 팟은 테이블 규칙 그대로),
+     *   자리별 몫 = 총액을 (기준 × 자리 %) 비율로 나눈다, 끝자리는 마지막 자리. 승자 몫에서 떼는 방식은 종전과 같다(effectiveRate).
+     *   모든 자리 % 가 테이블 % 와 같으면 종전 계산과 같은 금액이 나온다
+     */
+    _rakeSeat(out, perSeat, contestedPot, feeBase) {
+        const sp = this.rake.seatPct;
+        const pctOf = (seat) => (sp[String(seat)] !== undefined ? sp[String(seat)] : this.rake.percent);
+        for (const x of perSeat) x.pct = pctOf(x.seat);
+        out.seatPct = { ...sp };
+        const basisSum = perSeat.reduce((s, x) => s + x.basis, 0);
+        const wSum = perSeat.reduce((s, x) => s + x.basis * x.pct, 0);
+        if (feeBase <= 0 || !perSeat.length || !contestedPot || contestedPot < this.rake.minPot || !(basisSum > 0) || !(wSum > 0)) return out;
+        const U = this.rake.unit;
+        const raw = floorUnit(feeBase * (wSum / basisSum) / 100, U);
+        const floorTotal = this.rake.cap ? Math.min(raw, floorUnit(this.rake.cap, U)) : raw;
+        if (floorTotal <= 0) return out;
+        let accumulated = 0;
+        for (let i = 0; i < perSeat.length; i++) {
+            const x = perSeat[i];
+            let fee;
+            if (i === perSeat.length - 1) { fee = roundMoney(floorTotal - accumulated); if (fee < 0) fee = 0; }
+            else fee = floorUnit(floorTotal * (x.basis * x.pct) / wSum, U);
             accumulated = roundMoney(accumulated + fee);
             x.fee = fee;
         }

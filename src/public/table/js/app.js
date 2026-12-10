@@ -256,7 +256,7 @@ try { const v = localStorage.getItem('buyin.omSort'); if (v === 'off' || v === '
 /** [SETTINGS2_0_10_23] 설정 스위치 — 목소리·내 차례 알림음은 기본 켬, 4색 카드는 기본 끔, 진동은 기본 켬 */
 S.voiceOn = true; S.turnAlert = true; S.fourColor = false; S.vibrate = true;   // [M_READ_0_10_27] 진동 기본 켜짐(소리를 끈 회원도 내 차례를 안다). 끈 적 있으면 그 설정 그대로
 
-try { const v = localStorage.getItem('buyin.viewCur'); if (v === 'KRW' || v === 'USDT' || v === 'VND') S.viewCur = v; } catch (_e) { /* */ }   // [VIEW_CUR_0_10_23]
+try { const v = localStorage.getItem('buyin.viewCur'); if (v === 'KRW' || v === 'USDT') S.viewCur = v; /* [VIEW_CUR_BACK_0_10_111] 원화·테더만 */ } catch (_e) { /* */ }   // [VIEW_CUR_0_10_23]
 for (const k of ['voiceOn', 'turnAlert', 'fourColor', 'vibrate']) { try { const v = localStorage.getItem('buyin.' + k); if (v === '1' || v === '0') S[k] = v === '1'; } catch (_e) { /* */ } }
 try { if (S.fourColor) document.body.classList.add('four-color'); } catch (_e) { /* */ }
 try { const z = Number(localStorage.getItem('buyin.zoom')); if (z >= 0.6 && z <= 1) S.zoom = z; } catch (_e) { /* */ }
@@ -2928,7 +2928,7 @@ function renderActions() {
     //   금액이 내 칩 전부 이상이면 그 버튼은 누를 수 없다(누르면 올인이 되므로). 모바일은 위가 큰 금액
     if (isBadugi()) return renderBadugiBets(tr, me, call, raise, pre, minTo, stackAll, canRaise);   // [BADUGI_0_10_96] 삥·따당·하프
     const pctVal = (f) => (isOmaha() ? potPart(f) : pot * f + tr.currentBet);
-    const base = [mobile ? 0.3 : 0.25, 0.5, 0.75, 1].map((f) => [Math.round(f * 100) + '%', pctVal(f)]);   // [PRESET_30_M_0_10_80] 모바일은 25% → 30%(운영 요청 11-29), PC 는 25% 그대로
+    const base = [0.3, 0.5, 0.75, 1].map((f) => [Math.round(f * 100) + '%', pctVal(f)]);   // [PRESET_30_M_0_10_80] 모바일 25% → 30%(11-29) · [PRESET_30_PC_0_10_108] PC 도 30%(사용자 요청 12-09)
     const presets = mobile ? base.slice().reverse() : base;
     for (const [label, val] of presets) {
         const v = Math.max(minTo, Math.min(stackAll, wholeChips() ? Math.round(val) : Math.round(val * 100) / 100));   // [CHIP_UNIT_0_10_6] 원화 방은 1원 단위
@@ -3567,12 +3567,30 @@ function askLeave() {
     if (!S.token) { history.back(); return; }
     if (S.watch) { cmd('leave').catch(() => { /* */ }).finally(() => { try { sessionStorage.removeItem('buyin.token'); sessionStorage.removeItem('buyin.watch'); } catch (_e) { /* */ } location.href = LOBBY_URL + '/'; }); return; }   // [WATCH_0_10_20] 관전은 정산 없이 바로
     const inHand = !!(S.hand && S.hand.seats.some((p) => p.seat === mySeat() && !p.folded) && !S.winners);
-    $('#leave-ask .la-sub').textContent = inHand ? t('leaveAskHand') : t('leaveAskSub');
-    $('#leave-ask').hidden = false;
+    // [SNG_FORFEIT_0_10_104] 싯앤고 — 게임 중이면 「기권」(탈락하고 나간다), 첫 판 전 대기실이면 참가는 그대로 두고 로비로
+    const box = $('#leave-ask');
+    const mode = isSng() ? (sngForfeitable() ? 'forfeit' : 'sngwait') : '';
+    box.dataset.mode = mode;
+    $('b', box).textContent = mode === 'forfeit' ? t('sgForfeitAsk') : t('leaveAsk');
+    $('.la-yes', box).textContent = mode === 'forfeit' ? t('sgForfeit') : t('leave');
+    box.classList.toggle('forfeit', mode === 'forfeit');
+    $('.la-sub', box).textContent = mode === 'forfeit' ? t('sgForfeitSub') : mode === 'sngwait' ? t('sgLeaveWaitSub') : inHand ? t('leaveAskHand') : t('leaveAskSub');
+    box.hidden = false;
 }
 async function doLeave() {
     $('#leave-ask').hidden = true;
     if (!S.token) return;
+    const mode = $('#leave-ask').dataset.mode || '';
+    if (mode === 'forfeit') {   // [SNG_FORFEIT_0_10_104] 탈락 안내(sng-out)가 오면 onSngOut 이 로비로
+        const f = await cmd('forfeit').catch((e) => ({ ok: false, error: e && e.message }));
+        if (f && f.ok === false) toastErr(f.error || ''); else if (f && f.pending) toast(t('sgForfeitSub'), 3500);
+        return;
+    }
+    if (mode === 'sngwait') {   // 싯앤고 대기실 — 화면만 닫는다(자리·참가 그대로)
+        try { await Promise.race([cmd('leave'), new Promise((res) => setTimeout(res, 1500))]); } catch (_e) { /* */ }
+        sngLobby();
+        return;
+    }
     const r = await cmd('leave');
     if (r.ok && r.pending) { S.leaveReserved = true; $('#btn-leave').classList.add('reserved'); toast(t('leftAfter')); }
 }
@@ -3862,19 +3880,18 @@ function floatTag(seat, text) {
 /** 번역은 게임서버의 번역 주소에 받은 글 한 줄만 보낸다(카드·게임 정보 없음). 결과가 원문과 같으면 원문만 */
 const TRANSLATE_URL = 'https://buyinholdem.com/chat-translate';
 const LOBBY_URL = 'https://buyinholdem.com';   // [REBUY_0_10_1] 재바이인 — 로비의 바이인 신청 화면
+/** [CHAT_TR_TAP_0_10_110] 자동 번역 없음 — 채팅 줄의 「번역」을 누를 때만 그 한 줄을 번역한다(운영 요청) */
+const isMyLine = (m) => (m.host ? (S.watch && m.nickname === (S.me && S.me.nickname)) : m.seat === mySeat());
 async function translateLine(m) {
-    if ((m.host ? (S.watch && m.nickname === (S.me && S.me.nickname)) : m.seat === mySeat()) || m.trTried) return;
-    m.trTried = true;
+    if (isMyLine(m) || m.trBusy || m.trSame) return;
+    m.trBusy = true; renderChat();
     try {
         const res = await fetch(TRANSLATE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: m.text, to: getLang() }), cache: 'no-store' });
         const j = await res.json();
-        if (j && j.ok && j.text && j.text.trim() !== m.text.trim()) {
-            m.tr = j.text; m.showTr = true;
-            renderChat();
-            const b = document.querySelector(`.chat-fx[data-id="${m.id}"]`);
-            if (b) b.textContent = short(m.tr);
-        }
-    } catch (_e) { /* 번역이 안 되면 원문만 */ }
+        if (j && j.ok && j.text && j.text.trim() !== m.text.trim()) { m.tr = j.text; m.showTr = true; }
+        else if (j && j.ok) m.trSame = true;   // 이미 내 언어 — 버튼을 걷는다
+    } catch (_e) { /* 번역이 안 되면 원문 그대로, 다시 누를 수 있다 */ }
+    m.trBusy = false; renderChat();
 }
 const short = (s) => (s.length > 12 ? s.slice(0, 12) + '…' : s);
 const hhmm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -3889,7 +3906,6 @@ function onChat(d) {
         if (!mOpen) $('#btn-chat-m .dot').hidden = false;
     }
     renderChat();
-    translateLine(m);
     return;   // [NO_CHAT_BUBBLE_0_10_15] 채팅 말풍선은 띄우지 않는다(운영 요청) — 채팅 창·가운데 채팅 줄에만. 아래는 예전 말풍선(쓰지 않음)
     // eslint-disable-next-line no-unreachable
     if (d.seat === mySeat()) {
@@ -3942,7 +3958,7 @@ function renderGateChat() {
     box.innerHTML = '';
     for (const m of S.chat.slice(-5)) {
         const line = el('div', 'rq-line' + (m.host ? ' host' : m.seat === mySeat() ? ' me' : ''));
-        const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : (m.tr || m.text);
+        const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : m.text;
         line.append(...chatWho(m), x);
         box.appendChild(line);
     }
@@ -3960,7 +3976,7 @@ function renderFeed() {
     if (last.length) S.feedExp = setTimeout(renderFeed, Math.max(200, FEED_MS - (now - (last[0].rcv || now)) + 30));
     last.forEach((m, i) => {
         const line = el('div', 'cf-line' + (m.host ? ' host' : m.seat === mySeat() ? ' me' : '') + (i < last.length - 2 ? ' old' : ''));
-        const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : (m.tr || m.text);
+        const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : m.text;
         line.append(...chatWho(m), x);   // [WATCH_0_10_20] 방장 채팅 — 밝은 금빛
         line.style.setProperty('--cf-out', Math.max(0, (FEED_MS - (now - (m.rcv || now))) / 1000 - 0.6).toFixed(2) + 's');
         box.appendChild(line);
@@ -3981,9 +3997,11 @@ function renderChat() {
             const x = el('span'); x.textContent = m.tr && m.showTr ? m.tr : m.text;
             line.append(...chatWho(m), x);
             const tm = el('span', 'tm'); tm.textContent = hhmm(m.at || Date.now()); line.appendChild(tm);
-            if (m.tr) {
-                const tg = el('button', 'tr'); tg.type = 'button'; tg.textContent = m.showTr ? t('translated') : t('original');
-                tg.onclick = () => { m.showTr = !m.showTr; renderChat(); };
+            if (!isMyLine(m) && !m.trSame) {   // [CHAT_TR_TAP_0_10_110] 번역 → (번역문) 원문 ↔ 번역
+                const tg = el('button', 'tr'); tg.type = 'button';
+                tg.textContent = m.trBusy ? t('trBusy') : m.tr && m.showTr ? t('original') : t('translate');
+                tg.disabled = !!m.trBusy;
+                tg.onclick = () => { if (m.tr) { m.showTr = !m.showTr; renderChat(); } else translateLine(m); };
                 line.appendChild(tg);
             }
             box.appendChild(line);
@@ -4361,7 +4379,7 @@ function profileMenuHtml(awayHtml = '') {
     const row2 = [['btn-verify', t('verify')]].filter(([id]) => vis(id)).map(btn).concat(awayHtml ? [awayHtml] : []);
     const vm = vis('btn-vmark') ? `<button type="button" class="pf-vmark" data-pf="btn-vmark">${ico('btn-vmark')}<span>${esc($('#btn-vmark span').textContent || t('vmark'))}</span></button>` : '';
     return [row1, row2].filter((r) => r.length).map((r) => `<div class="pf-menu">${r.join('')}</div>`).join('')
-        + vm + `<button type="button" class="pf-leave" data-pf="btn-leave" data-testid="pf-leave">${ico('btn-leave')}<span>${esc(t('leave'))}</span></button>`;
+        + vm + `<button type="button" class="pf-leave" data-pf="btn-leave" data-testid="pf-leave">${ico('btn-leave')}<span>${esc(sngForfeitable() ? t('sgForfeit') : t('leave'))}</span></button>`;   // [SNG_FORFEIT_0_10_104]
 }
 function closeProfile() { const b = $('#pf-pop'); if (b) b.hidden = true; clearTimeout(pfTimer); }
 
@@ -5007,6 +5025,14 @@ function renderGate() {
     $('.rq-time', box).textContent = min ? tn('rqTime', min) : t('rqNoLimit');
     $('.rq-final', box).textContent = min ? t('rqFinal') : '';
     $('.rq-final', box).hidden = !min;
+    if (g.sng) {   // [SNG_READY_0_10_104] 싯앤고 첫 판 전 — 참가자가 모두 들어와 준비하면 시작 · 안 오면 시작 시각 + 3분에 들어온 사람끼리
+        sub.textContent = t('sgRqSub');
+        $('.rq-time', box).textContent = t('sgRqJoined').replace('{a}', g.sng.joined || 0).replace('{b}', g.sng.expect || 0);
+        const ga = new Date(Number(g.sng.graceAt) || 0);
+        const graceLeft = (Number(g.sng.graceAt) || 0) - (Date.now() + S.skew);
+        $('.rq-final', box).textContent = graceLeft > 0 ? t('sgRqGrace').replace('{t}', `${two(ga.getHours())}:${two(ga.getMinutes())}`) : '';
+        $('.rq-final', box).hidden = !(graceLeft > 0);
+    }
     const list = $('.rq-list', box);
     list.innerHTML = '';
     for (const p of g.players || []) {
@@ -5169,6 +5195,8 @@ function onWash(d) {
 // 엔진 이벤트: sng(레벨·다음 레벨 시각·남은 사람·리바인 마감) · sng-rebuy · sng-out(내 것은 seat 없음) · sng-end(최종 순위 / cancelled)
 // 칩은 돈이 아니다(좌석표 display.currency 'CHIP' — 단위 없이). 팁·자리 비움·추가 바이인 없음(엔진도 거절)
 function isSng() { return !!(S.room && S.room.mode === 'sng'); }
+/** [SNG_FORFEIT_0_10_104] 기권할 수 있나 — 싯앤고가 시작됐고 끝나지 않았고 내가 아직 탈락하지 않았다(앉은 회원만) */
+function sngForfeitable() { return !!(isSng() && S.sng && S.sng.startedAt && !S.sng.ended && !S.sngDone && S.token && !S.watch && mySeat() !== null && mySeat() !== undefined && mySeat() >= 0); }
 function sngNow() { return Date.now() + (S.sngSkew || 0); }
 function sngSet(d, first) {
     if (!d) { S.sng = null; return; }
@@ -5201,6 +5229,8 @@ function renderSngClock(box) {
     const da = `${(Math.round(Math.max(0, Math.min(1, frac)) * 200) / 2).toFixed(1)} 100`;
     if (arc.dataset.da !== da) { arc.dataset.da = da; arc.style.strokeDasharray = da; }
     box.querySelectorAll('.gc-pips i').forEach((p) => p.classList.remove('on'));
+    const lb = $('#btn-leave'), lt = sngForfeitable() ? t('sgForfeit') : t('leave');   // [SNG_FORFEIT_0_10_104]
+    if (lb && lb.title !== lt) { lb.title = lt; lb.classList.toggle('forfeit', lt !== t('leave')); }
     const tag = $('#game-tag');
     const tg = g.startedAt && !g.ended ? `SNG · ${t('sgLeft').replace('{n}', g.left)}${g.rebuyUntil > now ? ' · ' + t('sgRebuyOpen').replace('{t}', mmss(g.rebuyUntil - now)) : ''}` : 'SNG';
     if (tag.textContent !== tg) tag.textContent = tg;
@@ -5230,15 +5260,18 @@ function sngLobby() {
     location.href = LOBBY_URL + '/sng/';
 }
 function onSngOut(d) {
-    if (d.seat === undefined) {   // 나 — 탈락
+    if (d.seat === undefined) {   // 나 — 탈락(또는 기권)
         S.sngDone = true;
         try { forgetSeat(S.seatRoom); } catch (_e) { /* */ }
         closeRebuyPop();
-        gate(`${t('sgOut')} · ${sngPlace(d.place, d.tie)}`, true);
-        setTimeout(sngLobby, 6000);
+        // [SNG_RESULT_POP_0_10_105] 종전 회색 글자(gate) 6초 → 결과 창(메달·지금까지 순위·로비 버튼) — 판 연출이 끝나면 바로
+        const nick = S.me && S.me.nickname;
+        sngShowResult({ place: d.place, tie: d.tie, forfeit: !!d.forfeit, final: false,
+            places: [...(S.sngOuts || []), { nickname: nick || t('sgMe'), place: d.place, tie: d.tie, forfeit: !!d.forfeit, me: true }] });
         return;
     }
-    toast(`${d.nickname || ''} · ${sngPlace(d.place, d.tie)}`, 3000);
+    (S.sngOuts = S.sngOuts || []).push({ nickname: d.nickname || '', place: d.place, tie: d.tie, forfeit: !!d.forfeit });
+    toast(`${d.nickname || ''} · ${d.forfeit ? t('sgForfeitOut') + ' · ' : ''}${sngPlace(d.place, d.tie)}`, 3000);
     render();
 }
 function onSngEnd(d) {
@@ -5247,10 +5280,60 @@ function onSngEnd(d) {
     if (d.cancelled) { gate(t('sgCancelled'), true); setTimeout(sngLobby, 6000); return; }
     // 공개 순위는 닉네임뿐(회원 번호는 서명 결과에만) — 내 닉네임으로 찾는다
     const nick = S.me && S.me.nickname;
-    const mine = nick ? (d.places || []).find((x) => x.nickname === nick) : null;
-    if (mine && mine.place === 1) notice(`${t('sgWin')}\n${t('sgPrizeLobby')}`, 6000);
-    gate(`${t('sgEnded')}${mine ? ' · ' + sngPlace(mine.place, mine.tie) : ''} — ${t('sgPrizeLobby')}`, true);
-    setTimeout(sngLobby, 7000);
+    const places = (d.places || []).map((x) => ({ ...x, me: !!nick && x.nickname === nick }));
+    const mine = places.find((x) => x.me) || null;
+    sngShowResult({ place: mine ? mine.place : 0, tie: mine ? mine.tie : 0, forfeit: !!(mine && mine.forfeit), final: true, places });
+}
+
+/**
+ * [SNG_RESULT_POP_0_10_105] 싯앤고 결과 창 — 사용자 요청: 「우승자가 확정됐는데 종료 팝업이 너무 느리고 등수가 정확히 안 나온다」.
+ *   종전: 회색 글자 한 줄(gate) 뒤 6~7초 뒤 로비. 이제: 판 연출(쇼다운)이 끝나는 즉시(최대 7초 기다림) 메달 · 내 순위 · 최종(또는 지금까지) 순위표
+ *   · 「로비에서 결과·상금 확인」(누르면 바로) · 12초 뒤 자동 이동. 상금 금액은 콘솔이 서명 결과로 정해 로비 「내 상금 획득」에 보여 준다.
+ */
+const SNG_RES_AUTO_S = 12;
+let sngResIv = 0;
+function sngShowResult(o) {
+    let n = 0;
+    const go = () => { if (sdBusy() && n++ < 35) { setTimeout(go, 200); return; } paintSngRes(o); };
+    go();
+}
+function paintSngRes(o) {
+    const box = $('#sng-res');
+    if (!box) { gate(`${t('sgEnded')}${o.place ? ' · ' + sngPlace(o.place, o.tie) : ''}`, true); setTimeout(sngLobby, 6000); return; }
+    const p = Number(o.place) || 0;
+    const tone = p === 1 ? 'gold' : p === 2 ? 'silver' : p === 3 ? 'bronze' : 'navy';
+    $('.sr-box', box).className = `sr-box ${tone}${o.final && p === 1 ? ' win' : ''}`;
+    $('.sr-n', box).textContent = p ? String(p) : '–';
+    const pl = p ? sngPlace(p, o.tie) : '';
+    $('.sr-title', box).textContent = o.final && p === 1 ? t('sgResWin') : o.forfeit ? t('sgResForfeit').replace('{p}', pl) : p ? t('sgResPlace').replace('{p}', pl) : t('sgResEnded');
+    $('.sr-sub', box).textContent = o.final ? t('sgResEnded') : t('sgResOut');
+    $('.sr-lh', box).textContent = o.final ? t('sgResFinal') : t('sgResSoFar');
+    const list = $('.sr-list', box);
+    list.innerHTML = '';
+    const rows = (o.places || []).slice().sort((a, b) => a.place - b.place);
+    for (const r of rows) {
+        const li = el('li', `${r.me ? 'me ' : ''}${r.place <= 3 ? 'p' + r.place : ''}`.trim());
+        li.appendChild(el('span', 'sr-pl', esc(sngPlace(r.place, r.tie))));
+        li.appendChild(el('span', 'sr-nm', esc(r.nickname || '')));
+        if (r.me) li.appendChild(el('i', 'sr-me', esc(t('sgMe'))));
+        if (r.forfeit) li.appendChild(el('i', 'sr-ff', esc(t('sgForfeitTag'))));
+        list.appendChild(li);
+    }
+    list.hidden = !rows.length; $('.sr-lh', box).hidden = !rows.length;
+    $('.sr-note', box).textContent = t('sgResPrize');
+    const btn = $('.sr-go', box);
+    btn.textContent = t('sgResGo');
+    btn.onclick = () => { clearInterval(sngResIv); sngLobby(); };
+    let left = SNG_RES_AUTO_S;
+    const cd = $('.sr-cd', box);
+    cd.textContent = t('sgResAuto').replace('{n}', left);
+    clearInterval(sngResIv);
+    sngResIv = setInterval(() => { left--; cd.textContent = t('sgResAuto').replace('{n}', Math.max(0, left)); if (left <= 0) { clearInterval(sngResIv); sngLobby(); } }, 1000);
+    const fx = $('.sr-fx', box);
+    fx.innerHTML = o.final && p === 1 ? Array.from({ length: 22 }, (_, i) => `<i style="--i:${i}"></i>`).join('') : '';
+    $('#gate').hidden = true;
+    box.hidden = false;
+    if (o.final && p === 1) play('win');
 }
 
 boot();
