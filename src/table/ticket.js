@@ -6,7 +6,7 @@
  *
  * 본문 {
  *   v: 1, tid: 좌석표 번호(한 번만 쓴다), exp: 만료(ms),
- *   room: { id, name, sb, bb, maxPlayers, rake: { percent, minPot, unit? }, turnSec, endsAt, sessionMin?, unit?, tip?, tipGive?, game?, mode?, sng?, noWash? },
+ *   room: { id, name, sb, bb, maxPlayers, rake: { percent, minPot, unit? }, turnSec, endsAt, sessionMin?, unit?, tip?, tipGive?, game?, mode?, sng?, noWash?, paid? },
  *         mode·sng (선택) [SNG_0_10_92] 'sng' — 싯앤고 테이블(아래 sngRules). 칩은 돈이 아니고 결과는 엔진이 서명한 순위(sng-result)
  *         game  (선택) [OMAHA_0_10_23] holdem(기본) · plo4 · plo5 — 오마하는 팟 리밋, 족보는 홀 2 + 보드 3. plo5 는 카드 수 때문에 8인까지
  *         rake.unit (선택) 칩 최소 단위 1 — 원화 방. 블라인드·바이인이 정수여야 하고, 레이크·나눠 갖는 팟을 1 단위로 버린다 [CHIP_UNIT_0_10_6]
@@ -81,6 +81,8 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
         game: ['plo4', 'plo5', 'badugi'].includes(String(r.game || '')) ? String(r.game) : 'holdem',   // [OMAHA_0_10_23] · [BADUGI_0_10_96]
         // [NO_WASH_0_10_102] 방장이 방을 만들 때 워싱을 끈 방 — 있을 때만(옛 좌석표는 워싱 됨)
         ...(r.noWash === true ? { noWash: true } : {}),
+        // [ROOM_TIME_0_10_147] 내 회원 전용 시간제 방 — 방장이 본사에 낸 이용 시간(분, 합계)과 첫 판 시각(ms, 아직이면 0). 이 시간이 다 되면 판을 새로 시작하지 않는다
+        ...(r.paid && typeof r.paid === 'object' ? { paid: paidRule(r.paid) } : {}),
     };
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(room.id)) throw new TicketError('bad room id');
     if (!money(room.sb) || !money(room.bb) || room.sb >= room.bb) throw new TicketError('bad blinds');
@@ -92,6 +94,7 @@ function verifyTicket(ticket, consoleKey, now = Date.now()) {
     if (!(room.turnSec >= 5 && room.turnSec <= 120)) throw new TicketError('bad turn time');
     // [SNG_0_10_92] 싯앤고 — 한 테이블, 블라인드가 레벨마다 오르고 한 명이 남을 때까지. 칩은 돈이 아니다(레이크·팁·추가 바이인·자리 비움 없음)
     if (r.mode === 'sng') { room.mode = 'sng'; room.sng = sngRules(r.sng, room); }
+    if (room.paid && (!room.sessionMin || r.mode === 'sng')) throw new TicketError('paid time needs game time and no sit & go');   // [ROOM_TIME_0_10_147]
     const player = {
         sessionId: String(pl.sessionId || ''), odcId: String(pl.odcId || ''),
         nickname: String(pl.nickname || '').slice(0, 24), avatar: String(pl.avatar || '').slice(0, 300),
@@ -224,6 +227,32 @@ function verifyBombTest(order, consoleKey, now = Date.now()) {
     return { roomId: String(p.roomId), count };
 }
 
+/** [ROOM_TIME_0_10_147] 시간제 방 이용 시간 — min 1~100000분(정수), start 0 또는 ms */
+function paidRule(x) {
+    const min = Number(x.min), start = Number(x.start || 0);
+    if (!Number.isInteger(min) || min < 1 || min > 100000) throw new TicketError('bad paid time');
+    if (!Number.isInteger(start) || start < 0 || (start && start < 1e12)) throw new TicketError('bad paid start');
+    return { min, start };
+}
+
+/**
+ * [ROOM_TIME_0_10_147] 방장 「이용 시간 연장」 — 콘솔이 서명한 주문 { v:1, typ:'room-time', roomId, min, exp }.
+ *   min 은 지금까지 낸 이용 시간 합계(분). 테이블은 더 큰 값만 받는다(같은 주문을 다시 보내도 한 번). 카드·칩·자리와 무관
+ */
+function verifyRoomTime(order, consoleKey, now = Date.now()) {
+    const t = String(order || '');
+    const dot = t.indexOf('.');
+    if (!t || t.length > MAX_TICKET || dot <= 0) throw new TicketError('bad time order');
+    const body = t.slice(0, dot);
+    if (!C.verify(consoleKey, body, t.slice(dot + 1))) throw new TicketError('time order signature is not the console\'s');
+    let p;
+    try { p = b64uJson(body); } catch (_e) { throw new TicketError('bad time order'); }
+    if (!p || p.v !== 1 || p.typ !== 'room-time' || !/^[A-Za-z0-9_-]{1,32}$/.test(String(p.roomId || ''))) throw new TicketError('bad time order');
+    if (!(Number(p.exp) > now) || Number(p.exp) > now + 10 * 60 * 1000) throw new TicketError('time order expired');
+    const { min } = paidRule({ min: p.min, start: 0 });
+    return { roomId: String(p.roomId), min };
+}
+
 /**
  * [STOP_NEXT_0_10_69] 「다음 판 뒤 게임 종료 · 모두 대기」 — 콘솔이 서명한 주문 { v:1, typ:'stop-next', roomId, exp, cancel? }.
  *   방장이 인게임 관리 창에서 누른다. 칩·카드·좌석은 건드리지 않는다 — 지금 판이 끝나면 게임 시간을 끝내고 준비 대기실로(아무도 정산하지 않는다)
@@ -301,4 +330,4 @@ function verifySize(order, consoleKey, now = Date.now()) {
     return { roomId: String(p.roomId), size: p.size, prev: p.prev };
 }
 
-module.exports = { verifyKick, verifyBombTest, verifyStopNext, verifyStakes, verifySize, verifyAvatar, verifyTicket, signTicket, TicketError };
+module.exports = { verifyKick, verifyBombTest, verifyStopNext, verifyRoomTime, verifyStakes, verifySize, verifyAvatar, verifyTicket, signTicket, TicketError };

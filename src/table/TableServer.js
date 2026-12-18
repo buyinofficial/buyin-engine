@@ -18,7 +18,7 @@
 
 const crypto = require('crypto');
 const C = require('../crypto');
-const { verifyTicket, verifyKick, verifyBombTest, verifyStopNext, verifyStakes, verifySize, verifyAvatar, TicketError } = require('./ticket');
+const { verifyTicket, verifyKick, verifyBombTest, verifyStopNext, verifyRoomTime, verifyStakes, verifySize, verifyAvatar, TicketError } = require('./ticket');
 const { opening } = require('../cards');
 
 const START_DELAY_MS = 3000;       // 판과 판 사이
@@ -198,6 +198,7 @@ class TableServer {
         if (!room) room = this._openRoom(t.room);
         else if (!sameRules(room.rules, t.room)) throw new TableError('rules', 'ticket rules differ from the table');
         if (room.closing) throw new TableError('closed', 'table is closing');
+        this._paidMerge(room, t.room);   // [ROOM_TIME_0_10_147]
         if (room.rules.mode === 'sng') return this._sngJoin(room, t, auth);   // [SNG_0_10_92]
         // 같은 회원이 이미 앉아 있다 — 본인 키로 서명한 새 세션이면 기존 자리를 탈락시킨다(정산 뒤 다시 앉는다). 다른 키면 기존 자리에 아무 일도 없다
         const existing = room.seats.find((x) => x && x.odcId === t.player.odcId);
@@ -357,6 +358,7 @@ class TableServer {
             dealer: null, handNo: 0, hand: null, startTimer: null, closing: false, emptySince: this.clock.now(),
             gate: true, session: null, sessionTimers: [],   // [READY_SESSION_0_10_6]
             watchers: new Map(),   // [WATCH_0_10_20] 관전 토큰 → 관전자
+            paid: rules.paid ? { min: rules.paid.min, start: rules.paid.start || 0 } : null,   // [ROOM_TIME_0_10_147] 시간제 방 이용 시간(분 합계)·첫 판 시각
         };
         if (rules.mode === 'sng') {   // [SNG_0_10_92] 대기실(준비 완료) 없음 — 시작 시각이 되면 시작
             // [SNG_READY_0_10_104] 좌석표에 참가 인원(expect)이 있으면 첫 판 전 대기실 — 모두 들어와 준비하면 시작(_sngGateReady)
@@ -382,6 +384,7 @@ class TableServer {
         else if (!sameRules(room.rules, t.room)) throw new TableError('rules', 'ticket rules differ from the table');
         if (room.closing) throw new TableError('closed', 'table is closing');
         if (room.seats.some((x) => x && x.odcId === t.player.odcId)) throw new TableError('seat', 'player already at this table');
+        this._paidMerge(room, t.room);   // [ROOM_TIME_0_10_147]
         for (const w of [...room.watchers.values()]) if (w.odcId === t.player.odcId) this._dropWatch(room, w);   // 같은 방장의 예전 관전 화면
         if ([...room.watchers.values()].filter((w) => w.guest === !!t.guest).length >= (t.guest ? MAX_GUESTS : MAX_WATCHERS)) throw new TableError('full', 'too many watchers');
         const token = crypto.randomBytes(24).toString('base64url');
@@ -888,6 +891,75 @@ class TableServer {
         return { found: true, set: true, pending: false };
     }
 
+    /**
+     * [ROOM_TIME_0_10_147] 내 회원 전용 시간제 방 — 방장이 본사에 이용료를 내고 이용 시간을 늘렸다(콘솔 서명 주문, min = 낸 시간 합계).
+     *   게임 시간이 돌고 있으면 끝 시각을 늦추고(마지막 판들에 들어갔으면 취소하고 그대로 이어서), 시간이 끝나 대기실에 있으면 다시 시작할 수 있게 한다.
+     *   카드·칩·자리·베팅과 무관 — 판을 새로 시작해도 되는 시각만 바뀐다. 같은 주문을 다시 보내도(합계가 같으면) 아무 일도 없다
+     */
+    setTime(order) {
+        const o = verifyRoomTime(order, this.consoleKey, this.clock.now());
+        const room = this.rooms.get(o.roomId);
+        if (!room) return { found: false };
+        if (!room.paid) throw new TableError('time', 'not a paid-time table');
+        if (o.min <= room.paid.min) return { found: true, applied: true, same: true, ...this._paidInfo(room) };
+        this._paidSet(room, o.min);
+        return { found: true, applied: true, ...this._paidInfo(room) };
+    }
+
+    _paidDeadline(room) {
+        const p = room.paid;
+        return p && p.start ? p.start + p.min * 60000 : 0;
+    }
+
+    /** 이용 시간이 끝났고 게임 시간도 돌지 않는다 — 대기실에서 새로 시작하지 않는다(방장이 연장하면 풀림) */
+    _paidExpired(room) {
+        const p = room.paid;
+        return !!p && !!p.start && !room.session && this.clock.now() >= this._paidDeadline(room);
+    }
+
+    _paidInfo(room) {
+        const p = room.paid;
+        if (!p) return null;
+        return { min: p.min, start: p.start, deadline: this._paidDeadline(room), expired: this._paidExpired(room), serverNow: this.clock.now() };
+    }
+
+    /** 다른 좌석표가 더 긴 이용 시간을 들고 왔다(주문이 늦거나 엔진이 다시 떴을 때) — 콘솔이 서명한 값이라 받는다. 줄이지는 않는다 */
+    _paidMerge(room, rules) {
+        if (!room.paid || !rules || !rules.paid) return;
+        if (!room.paid.start && rules.paid.start) room.paid.start = rules.paid.start;
+        if (rules.paid.min > room.paid.min) this._paidSet(room, rules.paid.min);
+    }
+
+    _paidSet(room, min) {
+        const added = min - room.paid.min;
+        room.paid.min = min;
+        const ss = room.session;
+        if (ss && room.paid.start) {
+            if (ss.finalLeft !== null) {   // 마지막 판들 — 취소하고 그대로 이어서 친다
+                ss.finalLeft = null; ss.finalNo = 0; ss.finalTotal = undefined; ss.bomb = false;
+                if (ss.bombOut) { this._bombOutRelease(room); ss.bombOut = null; }
+            }
+            ss.vote = null;   // 붐팟 투표는 새 끝 시각 5분 전에 다시
+            this._paidSchedule(room, this._paidDeadline(room));
+            this._broadcastSession(room, 'extend');
+            this._sessionLog(room, 'extend');
+        }
+        this._broadcast(room, 'paid', { ...this._paidInfo(room), added });
+        if (room.gate) { this._broadcastGate(room); this._maybeStart(room); }
+    }
+
+    /** 게임 시간 끝 시각을 다시 정하고 안내·투표·시간 끝 타이머를 다시 건다 */
+    _paidSchedule(room, endsAt) {
+        const ss = room.session;
+        const ms = Math.max(0, endsAt - this.clock.now());
+        ss.endsAt = endsAt;
+        ss.warned = ms <= FINAL_WARN_MS;
+        this._clearSessionTimers(room);
+        if (ms > FINAL_WARN_MS) room.sessionTimers.push(this.clock.setTimeout(() => this._sessionWarn(room), ms - FINAL_WARN_MS));
+        room.sessionTimers.push(this.clock.setTimeout(() => this._bombVoteOpen(room), Math.max(0, ms - BOMB_VOTE_MS)));
+        room.sessionTimers.push(this.clock.setTimeout(() => this._sessionTimeUp(room), ms));
+    }
+
     _stopNow(room, delayMs) {
         room.stopNext = false;
         room.bombLeft = 0;
@@ -1104,6 +1176,7 @@ class TableServer {
     /** 2명 이상이 모두 준비했고, 모두 이번 판에 들 수 있다(키·무작위 값) */
     _gateReady(room) {
         if (room.rules.mode === 'sng') return this._sngGateReady(room);   // [SNG_READY_0_10_104]
+        if (this._paidExpired(room)) return false;   // [ROOM_TIME_0_10_147] 이용 시간이 끝났다 — 방장이 연장할 때까지
         const g = this._gatePlayers(room);
         if (g.length >= 2 && g.every((s) => s.ready && s.keys && s.entropyFor === room.seedCommit)) return true;
         return !!room.autoGo && this._autoReady(room) >= AUTO_START_READY;   // [AUTO_START_0_10_100] 30초가 지났다 — 준비한 사람이 아직 6명 이상이면
@@ -1233,6 +1306,7 @@ class TableServer {
             active: true, players, total: players.length, ready: players.filter((x) => x.ready).length, need: 2,
             sessionMin: room.rules.sessionMin || 0, startsAt: room.startTimer ? room.startAt : 0, serverNow: this.clock.now(), delayMs,
             autoNeed: AUTO_START_READY, autoAt: room.autoTimer ? room.autoAt : 0, autoGo: !!room.autoGo,   // [AUTO_START_0_10_100]
+            ...(room.paid ? { paid: this._paidInfo(room) } : {}),   // [ROOM_TIME_0_10_147]
             ...(room.rules.mode === 'sng' ? { sng: { expect: room.rules.sng.expect || room.rules.sng.entrants, joined: room.sng.players.size,
                 startAt: room.rules.sng.startAt, graceAt: room.rules.sng.startAt + SNG_READY_GRACE_MS } } : {}),   // [SNG_READY_0_10_104]
         };
@@ -1274,6 +1348,7 @@ class TableServer {
             // [BOMB_POT_0_10_31] 투표 — open(투표 중)·마감 시각, 결과(bomb: 붐팟으로 진행). 누가 무엇을 골랐는지는 보내지 않는다(내 표는 snapshot·명령 응답으로만)
             voteMs: BOMB_VOTE_MS, vote: ss && ss.vote ? { open: !!ss.vote.open, closesAt: ss.endsAt, tally: this._bombTally(room), ...(ss.vote.result ? { result: ss.vote.result } : {}) } : null,   // [BOMB_TICKER_0_10_40] tally
             bomb: !!(ss && ss.bomb),
+            ...(room.paid ? { paid: this._paidInfo(room) } : {}),   // [ROOM_TIME_0_10_147]
         };
     }
 
@@ -1293,7 +1368,11 @@ class TableServer {
         if (!min) return;
         const now = this.clock.now();
         if (!room.session) {
-            const ms = min * 60000;
+            let ms = min * 60000;
+            if (room.paid) {   // [ROOM_TIME_0_10_147] 시간제 방 — 첫 판이 이용 시간 시작, 게임 시간 = 남은 이용 시간
+                if (!room.paid.start) room.paid.start = now;
+                ms = Math.max(0, this._paidDeadline(room) - now);
+            }
             room.session = { startedAt: now, endsAt: now + ms, finalLeft: null, finalNo: 0, warned: ms <= FINAL_WARN_MS };
             // [WASH_FIRST_0_10_95] 첫 게임 시간 전(대기실)에 한 워싱은 첫 게임 시간 몫 — 종전엔 'none' 열쇠라 첫 타임에 한 번 더 됐다
             if (!room.lastSessionStart) {
@@ -1327,7 +1406,8 @@ class TableServer {
         if (!ss || !this.store) return;
         try {
             this.store.appendEvent('session', { roomId: room.id, tableId: room.tableId, event, startedAt: ss.startedAt, endsAt: ss.endsAt,
-                minutes: room.rules.sessionMin || 0, ...(reason ? { reason } : {}) });
+                minutes: room.rules.sessionMin || 0, ...(reason ? { reason } : {}),
+                ...(room.paid ? { paidStart: room.paid.start, paidMin: room.paid.min } : {}) });   // [ROOM_TIME_0_10_147] 콘솔이 이용 시간 시작 시각을 적는다
         } catch (e) { console.error('[TABLE] session log failed:', e && e.message); }
     }
 

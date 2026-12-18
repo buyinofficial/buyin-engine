@@ -98,12 +98,6 @@ Emotes, chat, the time bank, the "raising…" hint and the in-the-dark reservati
 These files are in this repository (`src/public/table/`), are inside the attested image, and are served by the engine at its own address — the operator cannot change them without changing the image digest and therefore the attestation.
 
 - **`/table/`** — the table. The browser talks only to the TEE: `connect-src 'self'` (plus GET of fixed sound files from the resource server's `sfx/` folder and of the table-background list `assets/table_skins/skins.json`, and POST of received chat lines to the translation address), `frame-ancestors 'none'` (no operator page can wrap it). The only frame it may open is the lobby's buy-in request page (`frame-src https://buyinholdem.com`, shown when a player has no chips left); it is another origin, so it cannot read the table page, its keys or its envelopes. A seat ticket signed by the console key (`TEE_CONSOLE_KEY`, public JWK in the measured compose) brings the player in; cards, turns and results come from the TEE and actions go back signed with the player's key, over one WebSocket to the same TEE (`/table/ws`; `connect-src` also lists the TEE's own `wss://` host and nothing else new). If a network blocks WebSockets the page falls back to SSE + POST on the same TEE. The operator receives only settlement notes (amounts, engine-signed) and, after each hand, the signed record.
-- **`/table/verify.html`** — Verify my hands. With the key in the player's browser it asks the TEE for that player's hands (`POST /records/mine`, signature over `["pz-mine-v1", keyFingerprint, time, handId]`, five-minute window; only hands where that key held a seat). For a chosen hand it checks, in the browser:
-  1. the chain line hash and the public receipt `/records/receipt/<handId>`;
-  2. the engine key line in the chain and its TDX `report_data` (and the live quote for the current key);
-  3. a full replay with **the engine's own files** (`/table/engine/*.js` — the repository files wrapped in one line so a script tag can load them; signatures are collected during the replay and then checked with WebCrypto);
-  4. the hole cards the browser opened during the hand against the record.
-  Tampering with a stack, an action signature or the deck makes the replay fail (tested).
 
 ## 6. Reporting
 

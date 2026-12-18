@@ -2119,3 +2119,70 @@ test('[BD_NO_WIN_SHOW_0_10_97] 바둑이 기권승 — 이긴 사람은 카드 �
     assert.ok(bdAct(env2.server, a, lastTurn(a), 'FOLD').ok);
     assert.ok(r2.showable.seats[w.seat], '홀덤 폴드승 승자는 보여 줄 수 있다');
 });
+
+test('[ROOM_TIME_0_10_147] 시간제 방 — 첫 판부터 이용 시간, 다 되면 마지막 3판 뒤 대기실에서 시작 안 함, 방장 연장(콘솔 서명)이면 끝 시각을 늦추고 마지막 판도 취소', () => {
+    const env = setupManual(2, { sessionMin: 60, paid: { min: 10, start: 0 } });
+    const { server, clock, players, consoleKeys, out } = env;
+    const room = server.rooms.get('r1');
+    const timeOrder = (min, key = consoleKeys.privateKey) => signTicket({ v: 1, typ: 'room-time', roomId: 'r1', min, exp: clock.now() + 60000 }, key);
+    assert.throws(() => server.setTime(timeOrder(20, C.generateKeyPair().privateKey)), /signature/);
+    ready(env, players[0]); ready(env, players[1]);
+    clock.advance(3500);
+    assert.ok(room.hand && room.session);
+    const t0 = room.paid.start;
+    assert.strictEqual(t0, room.session.startedAt, '첫 판이 이용 시간 시작');
+    assert.strictEqual(room.session.endsAt, t0 + 10 * 60000, '게임 시간 = 이용 시간(좌석표 게임 시간 60분이 아니라)');
+    const se = players[0].events.filter((x) => x[0] === 'session').map((x) => x[1]);
+    assert.strictEqual(se[0].paid.min, 10);
+    // 연장 +20분 — 끝 시각이 늦춰진다. 같은 주문 다시 보내도 그대로
+    const r = server.setTime(timeOrder(30));
+    assert.ok(r.applied && !r.same && r.deadline === t0 + 30 * 60000);
+    assert.strictEqual(room.session.endsAt, t0 + 30 * 60000);
+    assert.ok(server.setTime(timeOrder(30)).same);
+    assert.ok(server.setTime(timeOrder(20)).same, '줄이지 않는다');
+    assert.ok(players[0].events.some((x) => x[0] === 'session' && x[1].event === 'extend'));
+    assert.strictEqual(lastOf(players[1], 'paid').added, 20);
+    const fold = () => {
+        for (let g = 0; g < 50 && room.hand; g++) {
+            const h = room.hand;
+            if (h.toAct === null) { clock.advance(10); continue; }
+            const p = players.find((x) => x.seat === h.toAct);
+            const t = lastTurn(p);
+            const action = t.toCall > 0 ? 'FOLD' : 'CHECK';
+            server.command(p.token, { type: 'act', q: t.q, action, amount: 0, sig: C.sign(p.sig.privateKey, C.msgAction(t.handId, t.q, action, 0)) });
+        }
+    };
+    const events = (ev) => players[0].events.filter((x) => x[0] === ev).map((x) => x[1]);
+    while (!events('session').some((x) => x.event === 'time-up')) { fold(); waitHand(clock, () => room); }
+    assert.ok(room.session.finalLeft !== null, '마지막 판들');
+    // 마지막 판 도중 연장 — 마지막 판 취소, 그대로 이어서
+    server.setTime(timeOrder(40));
+    assert.strictEqual(room.session.finalLeft, null, '마지막 판 취소');
+    assert.strictEqual(room.session.endsAt, t0 + 40 * 60000);
+    while (events('session').filter((x) => x.event === 'time-up').length < 2) { fold(); waitHand(clock, () => room); }
+    for (let i = 0; i < 6 && !events('session').some((x) => x.event === 'ended'); i++) { fold(); waitHand(clock, () => room); }
+    assert.ok(events('session').some((x) => x.event === 'ended'), '게임 끝');
+    clock.advance(30000);
+    for (const p of players) { const s = room.seats[p.seat]; if (s && s.choosing) server.command(p.token, { type: 'sit', seat: p.seat }); }
+    for (const p of players) { try { ready(env, p); } catch (_e) { /* */ } }
+    clock.advance(30000);
+    assert.ok(!room.hand && room.gate, '이용 시간이 끝났다 — 모두 준비해도 시작하지 않는다');
+    assert.strictEqual(lastOf(players[0], 'gate').paid.expired, true);
+    assert.strictEqual(room.seats.filter(Boolean).length, 2, '아무도 내보내지 않는다');
+    assert.strictEqual(out.filter((x) => x.kind === 'settle').length, 0, '정산 없음');
+    // 대기실에서 연장 — 다시 시작, 남은 이용 시간만큼
+    server.setTime(timeOrder(100));
+    clock.advance(3500);
+    assert.ok(room.hand && room.session, '연장 — 다시 시작');
+    assert.strictEqual(room.session.endsAt, t0 + 100 * 60000, '끝 시각 = 첫 판 + 낸 시간 합계');
+    // 엔진이 다시 떠도(새 테이블) 좌석표의 시작 시각·합계로 이어진다 — 시간제가 아닌 방엔 주문 거절
+    const env2 = setupManual(2, { sessionMin: 60 });
+    assert.throws(() => env2.server.setTime(signTicket({ v: 1, typ: 'room-time', roomId: 'r1', min: 60, exp: env2.clock.now() + 60000 }, env2.consoleKeys.privateKey)), /not a paid/);
+    const env3 = setupManual(2, { sessionMin: 60, paid: { min: 60, start: 1_800_000_000_000 - 30 * 60000 } });
+    const room3 = env3.server.rooms.get('r1');
+    ready(env3, env3.players[0]); ready(env3, env3.players[1]);
+    env3.clock.advance(3500);
+    assert.ok(room3.hand);
+    assert.strictEqual(room3.session.endsAt, 1_800_000_000_000 - 30 * 60000 + 60 * 60000, '남은 30분');
+    assert.throws(() => setup(1, { paid: { min: 60, start: 0 } }), /paid time needs game time/);
+});

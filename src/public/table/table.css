@@ -1992,23 +1992,12 @@ body.guest #watch-bar .wb-t { display: inline !important; }
 #skin-pick .sp-name .sp-main { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; font: 800 9.5px/1.5 var(--sans); font-style: normal; letter-spacing: .06em;
   color: #2a1a02; background: linear-gradient(180deg, #ffe39a, #e9b44c); vertical-align: 1px; }
 
-/* [VMARK] 실시간 검증 방패 — 녹색으로 또렷하게(살짝 숨쉬는 빛) + 그 아래 「전판 검증 체크」 */
+/* 실시간 검증 방패 — 녹색으로 또렷하게(살짝 숨쉬는 빛) */
 #btn-verify { background: radial-gradient(circle at 50% 35%, #14532d, #052e16); border: 1.5px solid #22c55e; animation: vf-live 2.8s ease-in-out infinite; }
 #btn-verify:hover { background: radial-gradient(circle at 50% 35%, #166534, #052e16); }
 #btn-verify svg { stroke: #4ade80; stroke-width: 2.2; filter: drop-shadow(0 0 4px rgba(74, 222, 128, .65)); }
 @keyframes vf-live { 0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .55), 0 0 10px rgba(34, 197, 94, .35); } 50% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0), 0 0 16px rgba(34, 197, 94, .55); } }
-#btn-vmark { position: absolute; top: calc(100% + 10px); right: 0; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
-  font: 800 12px/1 var(--sans); color: #dcfce7; background: rgba(5, 46, 22, .92); border: 1px solid rgba(34, 197, 94, .75); }
-#btn-vmark:hover { background: rgba(20, 83, 45, .95); }
-#btn-vmark svg { width: 15px; height: 15px; fill: none; stroke: #4ade80; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#btn-vmark.done { cursor: default; color: #052e16; background: #4ade80; border-color: #4ade80; }
-#btn-vmark.done svg { stroke: #052e16; }
-#btn-vmark[hidden] { display: none; }
-#table.mobile #btn-vmark { top: calc(100% + 6px); height: 22px; padding: 0 8px; gap: 4px; font-size: 10px; }
-#table.mobile #btn-vmark svg { width: 11px; height: 11px; }
 #table.mobile #btn-verify { border-width: 1px; }
-.vm-bridge { position: absolute; width: 0; height: 0; border: 0; }
-body.watching #btn-vmark { display: none !important; }
 
 /* [HOST_DESK2_0_10_27] 방장 관리 창 — 프로스트 실버(로비 창과 같은 톤), 창 높이를 넉넉히 해 손익표가 한 번에 보인다 */
 #rebuy-pop.host .rp-sheet { width: min(560px, 100%); height: calc(100dvh - 32px); background: #f8f9fc; border: 0; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }
@@ -2074,11 +2063,10 @@ body.watching #btn-vmark { display: none !important; }
 #table.mobile.pf-menu-on #btn-leave, #table.mobile.pf-menu-on .corner.tr { display: none !important; }
 #pf-pop.menu { min-width: 236px; }
 #pf-pop .pf-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
-#pf-pop .pf-menu button, #pf-pop .pf-vmark, #pf-pop .pf-leave { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 10px; cursor: pointer;
+#pf-pop .pf-menu button, #pf-pop .pf-leave { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 10px; cursor: pointer;
   font: 700 12.5px/1 var(--sans); color: #e8eef8; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14); }
 #pf-pop .pf-menu button.off { color: #9ca3af; }
-#pf-pop .pf-menu svg, #pf-pop .pf-vmark svg, #pf-pop .pf-leave svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-#pf-pop .pf-vmark { width: 100%; margin-top: 6px; color: #86efac; border-color: rgba(52, 211, 153, .45); background: rgba(16, 80, 50, .35); }
+#pf-pop .pf-menu svg, #pf-pop .pf-leave svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 #pf-pop .pf-leave { width: 100%; margin-top: 6px; color: #fecaca; border-color: rgba(248, 113, 113, .4); background: rgba(127, 29, 29, .3); }
 
 /* [PF_MENU2_0_10_28] 내 프로필 메뉴 — 줄마다 같은 폭(첫 줄 3칸 · 둘째 줄 카드 검증 | 자리 비움) */
@@ -2254,7 +2242,7 @@ body.watching #btn-vmark { display: none !important; }
 #table.bomb-ticking #game-clock, #table.bomb-ticking #watch-pill { visibility: hidden; }
 #table:not(.mobile) #bomb-ticker { top: 16px; left: 72px; transform: none; width: min(760px, calc(100% - 320px)); height: 44px; animation-name: bt-in-l; }
 #table.mobile #bomb-ticker { top: max(6px, env(safe-area-inset-top)); height: 36px; width: calc(100% - 20px); }
-#table.bomb-ticking:not(.mobile) #bomb-vote { top: 120px; }   /* 오른쪽 위 「전판 검증 체크」 아래 */
+#table.bomb-ticking:not(.mobile) #bomb-vote { top: 120px; }
 #table.mobile.bomb-ticking #bomb-vote { top: 50px; }
 @keyframes bt-in-l { from { opacity: 0; transform: translateY(-14px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes bt-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -2783,3 +2771,285 @@ body.watching #btn-vmark { display: none !important; }
 #sng-res .sr-fx i:nth-child(3n){width:5px;height:5px;border-radius:50%}
 @keyframes sr-fall{0%{opacity:0;transform:translateY(0) rotate(0)}12%{opacity:1}100%{opacity:0;transform:translateY(360px) rotate(calc(var(--i) * 47deg))}}
 @media (prefers-reduced-motion:reduce){#sng-res .sr-box,#sng-res .sr-medal,#sng-res .sr-fx i,#sng-res .win .sr-medal::after{animation:none}}
+
+/* ===== [BD_M_UI_0_10_126] 휴대폰 바둑이 아래쪽 — 사용자 시안 「바둑이 모바일 UI 최종」(redesign/BUYIN_BADUGI_CLAUDE_KO.md, 12-15).
+   #table.bdg = 바둑이 방(app.js renderBoard). 화폭 390×844 좌표 — app.js BD_MUI 와 같은 값. PC·홀덤·오마하는 그대로 */
+/* 가운데 채팅 — 카드 위 한 줄(프로필 위 끝 522) 위에서 끝난다. 닉네임 골드 · 메시지 흰색 */
+#table.mobile.bdg #chat-feed { top: calc(var(--oy, 0px) + 392px * var(--k, 1)); height: calc(124px * var(--k, 1)); }
+#table.mobile.bdg #chat-feed .cf-line { background: none; color: #fff; padding: 0 .2em; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+#table.mobile.bdg #chat-feed .cf-line b, #table.mobile.bdg #chat-feed .cf-line.me b { color: #FFD45A; }
+/* 프로필 — 내 차례엔 금색 링 */
+#table.mobile.bdg .avatar.bd-hav.bd-turn { border-radius: 50%; box-shadow: 0 0 0 2px #FFD45A, 0 0 14px 3px rgba(255, 212, 90, .55); }
+/* 오른쪽 이모티콘 · 선물 — 따로 떨어진 금테 네모 두 개 */
+#table.mobile.bdg .hero-btns.row.bd-hbtn { width: auto; gap: 8px; border: 0; border-radius: 0; background: none; overflow: visible; }
+#table.mobile.bdg .hero-btns.row.bd-hbtn button { flex: none; width: 42px; height: 42px; border-radius: 11px; border: 1.5px solid #E8BC59; background: rgba(12, 14, 20, .86); box-shadow: 0 3px 8px rgba(0, 0, 0, .4); }
+#table.mobile.bdg .hero-btns.row.bd-hbtn button + button { border-left: 1.5px solid #E8BC59; }
+#table.mobile.bdg .hero-btns.row.bd-hbtn svg { width: 22px; height: 22px; stroke: #FFD45A; filter: none; }
+/* 가운데 족보 — 어두운 반투명 바탕 · 얇은 골드 테두리. 메이드 골드 · 베이스 화이트 · 투베이스/노베이스 밝은 회색 */
+.bd-rank { position: absolute; left: 195px; z-index: 50; transform: translateX(-50%); height: 30px; padding: 0 18px; display: flex; align-items: center; border-radius: 999px; white-space: nowrap;
+  background: rgba(8, 10, 16, .74); border: 1px solid rgba(232, 188, 89, .8); box-shadow: 0 3px 10px rgba(0, 0, 0, .4); font: 800 16px/1 var(--sans); letter-spacing: -.01em; pointer-events: none; }
+.bd-rank.made { color: #FFD45A; }
+.bd-rank.base { color: #fff; }
+.bd-rank.low { color: #c9ced8; }
+.bd-rank.fd { opacity: .5; }
+/* 카드 네 장 — 90×130, 오른쪽 카드가 앞 카드 폭의 약 18%(16px)를 덮는다. 회전·빈틈 없음 · 아이보리 · 둥근 모서리 · 은은한 그림자 */
+.hole.m.om4.bd2 { gap: 0; }
+.hole.m.om4.bd2 .hc { position: relative; width: 90px; height: 130px; border-radius: 7px; }
+.hole.m.om4.bd2 .hc + .hc { margin-left: -16px; }
+.hole.m.bd2 .card { border-radius: 7px; }
+#table.mobile .hole.m.bd2 .card.card:not(.back) { background: #FFF9EE; box-shadow: -3px 0 6px rgba(0, 0, 0, .26), 0 3px 8px rgba(0, 0, 0, .32); }
+.hole.m.bd2 .card.card.red:not(.back) .rank, .hole.m.bd2 .card.card.red:not(.back) .pip { color: #D92323; }
+.hole.m.bd2 .card.card.black:not(.back) .rank, .hole.m.bd2 .card.card.black:not(.back) .pip { color: #111318; }
+.hole.m.bd2 .hc .card.card:not(.back) .big { display: none; }   /* 마지막 카드의 큰 무늬도 뺀다 */
+/* 고르기 — 카드 그림만 12px 위로(칸·간격·겹침 순서·누르는 자리는 그대로), 2px 골드 테두리 · 은은한 빛. 들림 150ms · 내려감 120ms · 체크박스 등장 180ms */
+.hole.m.bd2 .hc.bd-pick:hover { filter: none; }
+.hole.m.bd2 .hc.bd-sel { transform: none; filter: none; }
+.hole.m.bd2 .hc.bd-sel > .card, .hole.m.bd2 .hc.bd-sel > .bd-ck { translate: 0 -12px; }
+.hole.m.bd2 .hc.bd-sel > .flip { translate: 0 -12px; }
+#table.mobile .hole.m.bd2 .hc.bd-sel > .card { animation: bdm-up .15s ease-out var(--bdd, 0s) both; box-shadow: 0 0 0 2px #FFD45A, 0 0 14px 2px rgba(255, 212, 90, .45), -3px 0 6px rgba(0, 0, 0, .26); }
+.hole.m.bd2 .hc.bd-unsel > .card { animation: bdm-down .12s ease-out var(--bdd, 0s) both; }
+.hole.m.bd2 .bd-ck { position: absolute; left: 21cqw; bottom: 9cqw; z-index: 3; width: 20px; height: 20px; margin-left: -10px; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  border-radius: 4px; border: 2px solid #3a3e47; background: #fff; pointer-events: none; animation: bdm-ck .18s ease-out var(--ckd, 0s) both; }
+.hole.m.bd2 .hc.bd-sel > .bd-ck { animation: bdm-ck .18s ease-out var(--ckd, 0s) both, bdm-up .15s ease-out var(--bdd, 0s) both; }
+.hole.m.bd2 .hc.bd-unsel > .bd-ck { animation: bdm-ck .18s ease-out var(--ckd, 0s) both, bdm-down .12s ease-out var(--bdd, 0s) both; }
+.hole.m.bd2 .bd-ck.on { background: #FFD45A; border-color: #b8891f; }
+.hole.m.bd2 .bd-ck svg { width: 15px; height: 15px; fill: none; stroke: #111318; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes bdm-up { from { translate: 0 0; } to { translate: 0 -12px; } }
+@keyframes bdm-down { from { translate: 0 -12px; } to { translate: 0 0; } }
+@keyframes bdm-ck { from { opacity: 0; scale: .6; } to { opacity: 1; scale: 1; } }
+/* 아래 버튼 — 화면 90%(352px) 폭, 높이 54. 바꾸기 차례 = 스테이 | N장 바꾸기 같은 폭 두 칸 */
+#table.mobile.bdg .act-main { left: 19px; top: 774px; width: 352px; gap: 10px; }
+#table.mobile.bdg .act-main button { height: 54px; border-radius: 12px; }
+#table.mobile.bdg #actions.bd-draw .a-raise, #table.mobile.bdg #actions.bd-draw .act-top { display: none; }
+#table.mobile.bdg #actions.bd-draw .a-fold { background: #202936; border: 1.5px solid #E8BC59; }
+#table.mobile.bdg #actions.bd-draw .a-call { background: #00865F; border: 1.5px solid #E8BC59; box-shadow: 0 0 0 1px rgba(255, 212, 90, .5), 0 0 14px rgba(255, 212, 90, .35); }
+#table.mobile.bdg #actions.bd-draw .a-call:disabled { background: #343943; border-color: #4a505b; box-shadow: none; opacity: 1; }
+#table.mobile.bdg #actions.bd-draw .act-main .t { color: #fff; font-weight: 800; }
+#table.mobile.bdg #actions.bd-draw .a-call:disabled .t { color: #8d929c; }
+/* 베팅 차례 = 다이 · 체크/콜 · 하프 + 오른쪽 끝 삥/따당 — 같은 줄 네 칸(카드와 겹치지 않게) */
+#table.mobile.bdg #actions.bd-bet .act-main { width: 264px; gap: 9px; }
+#table.mobile.bdg #actions.bd-bet .act-top { left: 289px; top: 774px; }
+#table.mobile.bdg #actions.bd-bet .presets { flex-direction: row; gap: 0; }
+#table.mobile.bdg #actions.bd-bet .presets button { width: 82px; height: 54px; border-radius: 12px; }
+#table.mobile.bdg #actions.bd-bet .presets button span { font-size: 15px; }
+#table.mobile.bdg #actions.bd-bet .presets button small { font-size: 12px; }
+
+/* ===== [BD_DRAW_FX_0_10_128] 휴대폰 바둑이 카드 교체 연출 (redesign/BUYIN_BADUGI_DRAW_CLAUDE_KO.md, 12-15) =====
+   시간은 app.js BDX 와 같은 값 — 나: 나감 300ms(160ms 에 뒷면) · 들어옴 350ms + 뒤집기 250ms / 상대: 250ms. 뒤집기는 2D scaleX(3D 뒤집기 함정 [FLIP_SAFE] 피함),
+   앞·뒷면은 visibility 로 반 지점에서 바꾼다. 연출 층은 누르기를 막지 않는다 */
+.hole.m.bd2 .hc.bdx-slot { pointer-events: none; }
+.hole.m.bd2 .bdx-out, .hole.m.bd2 .bdx-in { position: absolute; inset: 0; pointer-events: none; will-change: transform, opacity; }
+.hole.m.bd2 .bdx-out > .card, .hole.m.bd2 .bdx-in > .card { position: absolute; inset: 0; border-radius: 7px; }
+#table.mobile .hole.m.bd2 .bdx-out > .card.back, #table.mobile .hole.m.bd2 .bdx-in > .card.back { box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.hole.m.bd2 .bdx-out { animation: bdx-out .3s ease-out var(--d, 0s) both; }
+.hole.m.bd2 .bdx-out > .bdx-f { animation: bdx-f1 .3s linear var(--d, 0s) both; }
+.hole.m.bd2 .bdx-out > .bdx-b { animation: bdx-b1 .3s linear var(--d, 0s) both; }
+.hole.m.bd2 .bdx-in { animation: bdx-in .6s ease-out var(--d, 0s) both; }
+.hole.m.bd2 .bdx-in > .bdx-b { animation: bdx-b2 .6s linear var(--d, 0s) both; }
+.hole.m.bd2 .bdx-in > .bdx-f { animation: bdx-f2 .6s linear var(--d, 0s) both; }
+@keyframes bdx-out {
+  0% { transform: translateY(-12px) scale(1, 1); opacity: 1; }
+  26.7% { transform: translateY(-21px) scale(0, .9); }
+  53.3% { transform: translateY(-30px) scale(.78, .78); opacity: 1; }
+  100% { transform: translateY(-44px) scale(.35, .35); opacity: 0; }
+}
+@keyframes bdx-f1 { 0%, 26.6% { visibility: visible; } 26.7%, 100% { visibility: hidden; } }
+@keyframes bdx-b1 { 0%, 26.6% { visibility: hidden; } 26.7%, 100% { visibility: visible; } }
+@keyframes bdx-in {
+  0% { opacity: 0; transform: translateY(-34px) scale(.55, .55); }
+  12% { opacity: 1; }
+  58.3% { transform: translateY(0) scale(1, 1); opacity: 1; }
+  79.2% { transform: translateY(0) scale(0, 1); }
+  100% { transform: translateY(0) scale(1, 1); opacity: 1; }
+}
+@keyframes bdx-b2 { 0%, 79.1% { visibility: visible; } 79.2%, 100% { visibility: hidden; } }
+@keyframes bdx-f2 { 0%, 79.1% { visibility: hidden; } 79.2%, 100% { visibility: visible; } }
+/* 상대 — 프로필 금빛 테두리 · 「N장 교체」 띠 · 작은 뒷면 카드(아바타 뒤) */
+#table.mobile .seat > .avatar.bd-xchg { border-color: #FFD45A; box-shadow: 0 0 0 2px #FFD45A, 0 0 14px 2px rgba(255, 212, 90, .55); }
+.act-band.band-bdx { background: linear-gradient(180deg, #FFD45A, #E8BC59); color: #111318; font-weight: 800; }
+.act-band.band-bdstay { background: rgba(17, 19, 24, .82); color: #FFD45A; font-weight: 900; letter-spacing: .06em; animation: bdx-stay 1s ease-out both; }
+@keyframes bdx-stay { 0% { opacity: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+.seat > .bdo-card { left: -9px; top: -13px; width: 18px; height: 26px; pointer-events: none; will-change: transform, opacity; }
+.seat > .bdo-card > .card { border-radius: 3px; box-shadow: 0 2px 5px rgba(0, 0, 0, .5); }
+.seat > .bdo-card.out { animation: bdo-out .25s ease-out both; }
+.seat > .bdo-card.in { animation: bdo-in .25s ease-in both; }
+@keyframes bdo-out {
+  0% { opacity: 0; transform: translate(var(--sx), var(--sy)) rotate(0deg) scale(.8); }
+  15% { opacity: 1; }
+  70% { opacity: 1; transform: translate(var(--ex), var(--ey)) rotate(var(--r)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--ex), var(--ey)) rotate(var(--r)) scale(.3); }
+}
+@keyframes bdo-in {
+  0% { opacity: 0; transform: translate(var(--ex), var(--ey)) rotate(var(--r)) scale(.6); }
+  25% { opacity: 1; transform: translate(var(--ex), var(--ey)) rotate(var(--r)) scale(1); }
+  100% { opacity: 1; transform: translate(0px, 0px) rotate(0deg) scale(.5); }
+}
+
+/* ===== [BD_CARD03_0_10_128] 휴대폰 바둑이 내 카드 앞면 = 시안 03 「빅 심볼」 (redesign/BUYIN_BADUGI_CARD_03_CLAUDE_KO.md, 12-15) =====
+   카드 크기(90×130)·겹침(16px)·네 장 폭·누르는 영역은 [BD_M_UI_0_10_126] 그대로. 숫자 = 왼쪽 위 굵은 고딕 44px(카드 높이 34%),
+   무늬 = 아래쪽에 하나만 크게(오른쪽·아래 끝으로 이어짐, 카드 밖은 잘림), 광택·테두리·작은 무늬 없음. 체크박스 = 보이는 면 오른쪽 위 */
+/* [BD_PREMIUM_0_10_143] 바둑이 내 카드 앞면 = 시안 「히어로 카드 최종」(redesign/BUYIN_BADUGI_HERO_PREMIUM_CLAUDE_KO.md, 12-16 — 위 03 빅 심볼을 바꿈).
+   휴대폰(.hole.m.bd2 90×130)·PC(.hole 86×124, 1.5배) 같은 앞면 — 크기는 카드 폭 기준 cqw. 장식(.bdf·무늬)은 누름을 가로채지 않는다 */
+.hole .card.card.bdc { background: #F9F2E3 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .36 0 0 0 0 .22 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/120px 120px; border: 0; border-radius: 8px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(150, 118, 62, .28), inset 0 0 14px rgba(196, 160, 96, .16), -3px 0 8px rgba(0, 0, 0, .22), 0 3px 9px rgba(0, 0, 0, .28); }
+.hole .card.card.bdc::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 80% at 30% 18%, rgba(255, 253, 246, .7), rgba(255, 253, 246, 0) 60%); }
+.hole .card.bdc.black { color: #121214; }
+.hole .card.bdc.red { color: #A3122A; }
+.hole .card.bdc > span { pointer-events: none; }
+.hole .card.bdc .bdf { position: absolute; inset: 4.5cqw; border: 1px solid rgba(190, 152, 84, .75); border-radius: 5px; box-shadow: inset 0 0 0 .5px rgba(255, 240, 200, .5); }
+.hole .card.bdc .bdr { position: absolute; left: 7.5cqw; top: 9.5cqw; height: 28.9cqw; line-height: 0; }
+.hole .card.bdc .bdr svg { display: block; width: 100%; height: 100%; overflow: visible; fill: currentColor; }
+.hole .card.bdc .bds { position: absolute; top: 43cqw; height: 20.2cqw; line-height: 0; }
+.hole .card.bdc .bds svg { display: block; width: 100%; height: 100%; }
+.hole .card.bdc .bds svg .sf { fill: currentColor; stroke: none; }
+.hole .card.bdc .bds svg .sh { display: none; }
+/* 큰 무늬 — 네 장 모두. 앞 세 장은 다음 카드가 덮지 않는 보이는 면의 오른쪽 아래(휴대폰 82cqw · PC 46.5cqw — PC 는 조금 작게), 맨 오른쪽은 카드 오른쪽 아래 */
+.hole .card.bdc .bdbig { position: absolute; right: var(--bdbr, 8cqw); bottom: 9.5cqw; width: calc(var(--bw) * var(--bdbk, 1)); height: calc(var(--bh2) * var(--bdbk, 1));
+  background: center/contain no-repeat; filter: drop-shadow(0 .6px 0 rgba(255, 255, 255, .35)); }
+.hole.m.bd2 .hc:not(.bd-last) .card.bdc .bdbig { --bdbr: 16cqw; }
+.hole:not(.m) .hc:not(.bd-last) .card.bdc .bdbig { --bdbr: 47cqw; --bdbk: .74; }
+.hole .card.bdc.dim { filter: brightness(.62) saturate(.7); }
+/* 선택 — 골드 2px + 은은한 빛(숫자·무늬 색은 그대로). 일반 상태는 테두리 없음 */
+#table.mobile .hole.m.bd2 .hc.bd-sel > .card.bdc { box-shadow: 0 0 0 2px #FFD34E, 0 0 14px 2px rgba(255, 211, 78, .45), -3px 0 7px rgba(0, 0, 0, .24); }
+/* 체크박스 — 보이는 면(다음 카드가 덮는 16px 를 뺀 74px)의 오른쪽 위. 맨 오른쪽 카드는 카드 오른쪽 위 */
+.hole.m.bd2 .bd-ck { left: 52px; top: 7px; bottom: auto; margin-left: 0; width: 18px; height: 18px; }
+.hole.m.bd2 .hc.bd-last .bd-ck { left: 66px; }
+.hole.m.bd2 .bd-ck.on { background: #FFD34E; border-color: #b8891f; }
+.hole.m.bd2 .bd-ck svg { width: 13px; height: 13px; }
+/* 슬롯 그림자는 끈다 — 카드에 그림자가 있어, 고른 카드가 올라가면 원래 자리에 그림자 자국이 남았다(교체 중 빈 자리도) */
+.hole.m.bd2 .hc { box-shadow: none; }
+
+/* [BD_SD_RANK_0_10_129] 휴대폰 바둑이 쇼다운 — 상대 자리 짧은 족보 알약(내 족보 .bd-rank 와 같은 말·색), 승자는 금빛 바탕으로 크게 · 「WIN」 딱지.
+   가운데 승자 줄(.win-hand.bdw)도 금빛 알약. 쇼다운 동안 가운데 아침·점심·저녁·안내 멘트는 그리지 않는다(app.js renderBoard) */
+.bd-sdr { position: absolute; z-index: 45; transform: translateX(-50%); height: 20px; padding: 0 9px; display: flex; align-items: center; border-radius: 999px; white-space: nowrap;
+  background: rgba(8, 10, 16, .84); border: 1px solid rgba(232, 188, 89, .7); box-shadow: 0 2px 8px rgba(0, 0, 0, .45); font: 800 12px/1 var(--sans); letter-spacing: -.01em; pointer-events: none; animation: fx-in-chat .3s ease-out both; }
+.bd-sdr.made { color: #FFD45A; }
+.bd-sdr.base { color: #fff; }
+.bd-sdr.low { color: #c9ced8; }
+.bd-sdr.win, .bd-rank.win { color: #1a1205; background: linear-gradient(180deg, #FFEBA0, #F7BE34 60%, #E9A21C); border-color: #FFF4CC;
+  box-shadow: 0 0 0 2px rgba(255, 212, 90, .35), 0 0 18px rgba(255, 196, 50, .8), 0 3px 10px rgba(0, 0, 0, .5); animation: bd-win-pop .45s cubic-bezier(.2, 1.5, .4, 1) both, bd-win-glow 1.6s ease-in-out .45s infinite; }
+.bd-sdr.win { height: 25px; padding: 0 11px 0 4px; font-size: 15px; }
+.bd-rank.win { padding: 0 18px 0 6px; font-size: 18px; }
+.bd-sdr i, .bd-rank i { font: 900 9px/1 var(--sans); font-style: normal; letter-spacing: .08em; padding: 3px 5px; margin-right: 6px; border-radius: 999px; background: #1a1205; color: #FFD45A; }
+.bd-rank i { font-size: 10px; padding: 4px 7px; }
+@keyframes bd-win-pop { from { opacity: 0; scale: .6; } }
+@keyframes bd-win-glow { 50% { box-shadow: 0 0 0 3px rgba(255, 212, 90, .5), 0 0 28px rgba(255, 196, 50, 1), 0 3px 10px rgba(0, 0, 0, .5); } }
+#table.mobile .win-hand.bdw { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; font: 700 12px/1 var(--sans); color: #E8EAED; }
+#table.mobile .win-hand.bdw b { padding: 5px 12px; border-radius: 999px; font: 900 18px/1 var(--sans); color: #1a1205; background: linear-gradient(180deg, #FFEBA0, #F7BE34 60%, #E9A21C); box-shadow: 0 0 14px rgba(255, 196, 50, .7); }
+.bd-sdr.at-l { transform: none; }
+.bd-sdr.at-r { transform: translateX(-100%); }
+.bd-sdr em { margin-left: 6px; font: 800 11px/1 var(--sans); font-style: normal; color: #5a3b00; }
+#table.mobile .win-hand.bdw { transform: translate(-50%, 36px); }
+
+/* [BD_SD_WIN_0_10_142] 휴대폰 바둑이 쇼다운 승자 — 사용자 지시서 redesign/BUYIN_BADUGI_SHOWDOWN_CLAUDE_KO.md(12-16).
+   승자 카드 묶음 기준: 위 = 왕관 + 족보 바(묶음 폭) · 카드 안 아래 가운데 = WIN 배지(묶음 80%) · 아래 = [+수익금 | 닉네임·보유머니] 한 줄.
+   연출은 결과 때 한 번(animDelay — 다시 그려도·재접속해도 이어서), 기존 WINNER 연출은 휴대폰 바둑이에서 끔(app.js) */
+.seat > .avc.shown.bd.bd-wcards { z-index: 27; }
+.seat > .avc.shown.bd.bd-wcards::after { content: ''; position: absolute; inset: -2px; border-radius: 7px; pointer-events: none;
+  border: 1.5px solid rgba(255, 214, 110, .95); box-shadow: 0 0 10px rgba(255, 196, 50, .65), inset 0 0 6px rgba(255, 214, 110, .35);
+  animation: bd-wglow 1.2s ease-out var(--wgd, 0s) both; }
+@keyframes bd-wglow { from { opacity: 0; } }
+.bd-whd { position: absolute; z-index: 29; height: 21px; display: flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; padding: 0 4px;
+  border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, #1b1e27, #0b0d12); border: 1px solid rgba(255, 210, 110, .9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .55), 0 0 8px rgba(255, 196, 50, .35); pointer-events: none; white-space: nowrap; overflow: hidden; }
+.bd-whd b { font: 900 14px/1 var(--sans); letter-spacing: -.01em; color: #FFD45A; text-shadow: 0 1px 0 #6b4300, 0 0 6px rgba(255, 196, 50, .45); }
+.bd-whd .bd-crw { width: 15px; height: 13px; flex: none; }
+.bd-crw { fill: #FFD45A; filter: drop-shadow(0 1px 0 #6b4300); vertical-align: -1px; }
+.bd-wbadge { position: absolute; z-index: 28; display: flex; align-items: center; justify-content: center; box-sizing: border-box; pointer-events: none;
+  animation: bd-wb-pop .5s cubic-bezier(.2, 1.4, .4, 1) var(--wbd, 0s) both; }
+.bd-wbadge b { position: relative; z-index: 1; flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  border-radius: 999px; background: linear-gradient(180deg, #23262e, #050608 70%); border: 1.5px solid #E9B949; box-shadow: 0 2px 6px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .12);
+  font: 900 calc(var(--bh) * .72)/1 var(--sans); letter-spacing: .06em; color: #FFD45A;
+  background-clip: padding-box; text-shadow: 0 1px 0 #a86d00, 0 2px 0 #5a3a00, 0 0 6px rgba(255, 200, 70, .5); }
+.bd-wbadge b::after { content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%; transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 240, 190, .75), transparent); animation: bd-wb-sheen .9s ease-in-out calc(var(--wbd, 0s) + .35s) both; }
+.bd-wbadge i { position: relative; flex: none; width: calc(var(--bh) * .9); height: calc(var(--bh) * .55); }
+.bd-wbadge i.wl { margin-right: -5px; background: linear-gradient(180deg, #FFE69A, #C98A1E); clip-path: polygon(0 20%, 100% 0, 100% 100%, 0 80%, 30% 50%); }
+.bd-wbadge i.wr { margin-left: -5px; background: linear-gradient(180deg, #FFE69A, #C98A1E); clip-path: polygon(0 0, 100% 20%, 70% 50%, 100% 80%, 0 100%); }
+.bd-wbadge.nw i { width: calc(var(--bh) * .45); }
+.bd-wbadge.hero { z-index: 37; }
+.bd-wbadge.hero b { font-size: calc(var(--bh) * .7); }
+@keyframes bd-wb-pop { 0% { opacity: 0; scale: .7; } 55% { opacity: 1; scale: 1.12; } 100% { scale: 1; } }
+@keyframes bd-wb-sheen { from { left: -60%; } to { left: 120%; } }
+.bd-wbar { position: absolute; z-index: 26; height: 27px; box-sizing: border-box; border-radius: 6px; border: 1px solid rgba(255, 210, 110, .9);
+  background: linear-gradient(180deg, #171a22, #08090d); box-shadow: 0 4px 12px rgba(0, 0, 0, .55), 0 0 8px rgba(255, 196, 50, .3); pointer-events: none; }
+.bd-wamt { position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; border-right: 1px solid rgba(255, 210, 110, .7); white-space: nowrap; overflow: hidden; }
+.bd-wamt b { font: 900 15px/1 var(--sans); color: #FFD45A; letter-spacing: -.02em; text-shadow: 0 1px 0 #6b4300; }
+.seat > .namebox.in-wbar { z-index: 27; border: 0; border-radius: 0 6px 6px 0; background: transparent; box-shadow: none; }
+#table.mobile .seat > .namebox.in-wbar { border: 0; box-shadow: none; }
+.bd-wamt.hero { position: absolute; z-index: 27; border: 1px solid rgba(255, 210, 110, .9); border-radius: 6px; padding: 0 9px; box-sizing: border-box;
+  background: linear-gradient(180deg, #171a22, #08090d); box-shadow: 0 3px 10px rgba(0, 0, 0, .55), 0 0 8px rgba(255, 196, 50, .3); animation: fx-in-chat .3s ease-out both; }
+.hole.bd-wcards { filter: drop-shadow(0 0 7px rgba(255, 196, 50, .55)); }
+.bd-rank.win .bd-crw { width: 18px; height: 15px; margin-right: 6px; fill: #1a1205; filter: none; }
+/* 가운데 승자 줄 — 팟마다 한 줄: 「메인 팟 👑 닉네임 | 족보 | +금액」(금액 = 엔진 정산 그 팟 몫, 합계를 다시 쓰지 않음) */
+.win-hand.bdp { display: flex !important; flex-direction: column; align-items: center; gap: 3px; padding: 5px 10px !important; z-index: 46; width: max-content; max-width: 92vw; }
+/* 휴대폰: 가운데 아래(채팅 입력 바로 위)에 아래 끝을 고정 — 줄이 늘면 위로. 양옆 자리 카드·명패 사이 */
+#table.mobile .win-hand.bdp { transform: translate(-50%, calc(103px - 100%)); width: max-content; max-width: 258px; padding: 4px 9px !important; border-radius: 12px; }
+#table.mobile .win-hand.bdp .bdp-row { flex-wrap: nowrap; justify-content: center; row-gap: 3px; }
+#table.mobile .win-hand.bdp .bdp-row.multi { flex-wrap: wrap; }
+#table.mobile .win-hand.bdp .bdp-n { max-width: 60px; color: #E8EAED; }
+#table.mobile .win-hand.bdp .bdp-l { font-size: 10px; }
+#table.mobile .win-hand.bdp .bdp-w { gap: 4px; font-size: 12px; }
+#table.mobile .win-hand.bdp .bdp-row { gap: 5px; }
+#table.mobile .win-hand.bdp .bdp-w + .bdp-w { margin-left: 0; }
+.bd-sdr.up { z-index: 28; }
+.win-hand.bdp .bdp-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.win-hand.bdp .bdp-l { font: 700 11px/1 var(--sans); color: #c9ced8; flex: none; }
+.win-hand.bdp .bdp-w { display: inline-flex; align-items: center; gap: 5px; font: 800 13px/1 var(--sans); color: #E8EAED; }
+.win-hand.bdp .bdp-w + .bdp-w { margin-left: 6px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, .2); }
+.win-hand.bdp .bdp-w i { font-style: normal; color: rgba(255, 255, 255, .35); }
+.win-hand.bdp .bdp-n { font-weight: 800; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.win-hand.bdp .bdp-r { color: #FFD45A; font-weight: 900; }
+.win-hand.bdp .bdp-a { color: #FFD45A; font-weight: 900; }
+.win-hand.bdp .bd-crw { width: 14px; height: 12px; }
+#table.mobile .win-hand.bdp b { padding: 0; border-radius: 0; background: none; box-shadow: none; font-size: 12px; }
+#table.mobile .win-hand.bdp .bdp-r, #table.mobile .win-hand.bdp .bdp-a { color: #FFD45A; }
+
+/* [BD_PEEK_0_10_130] 저녁 마지막 한 장 드래그 공개 — 앞면은 고정, 같은 크기 불투명 뒷면 덮개만 손가락과 1:1 평행 이동(회전·확대·마스크 없음).
+   덮개만 touch-action:none · 아이콘은 터치를 가로채지 않는다. 덮개는 그 카드 슬롯 안이라 오른쪽 카드 아래(겹침 그대로) */
+.hole.m.bd2 .bdx-in.pk { animation: bdx-in-pk .35s ease-out var(--d, 0s) both; }
+.hole.m.bd2 .bdx-in.pk > .bdx-b { animation: none; visibility: visible; }
+.hole.m.bd2 .bdx-in.pk > .bdx-f { animation: none; visibility: hidden; }
+@keyframes bdx-in-pk { 0% { opacity: 0; transform: translateY(-34px) scale(.55, .55); } 20% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+.hole.m.bd2 .hc.bd-pk { overflow: visible; }
+.bd-pk-cv { position: absolute; inset: 0; z-index: 3; touch-action: none; pointer-events: auto; cursor: grab; border-radius: 8px; will-change: transform;
+  box-shadow: 0 0 0 2px rgba(255, 212, 90, .85), 0 0 14px rgba(255, 200, 60, .5), 0 4px 10px rgba(0, 0, 0, .45); animation: bd-pk-glow 1.8s ease-in-out infinite; }
+.bd-pk-cv > .card { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 8px; pointer-events: none; }
+@keyframes bd-pk-glow { 50% { box-shadow: 0 0 0 2px rgba(255, 222, 120, 1), 0 0 22px rgba(255, 200, 60, .8), 0 4px 10px rgba(0, 0, 0, .45); } }
+.bd-pk-hint { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; animation: fx-in-chat .25s ease-out both; }
+.bd-pk-hint svg { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.bd-pk-hint .pk-ar { width: 62px; height: 62px; margin: -31px 0 0 -31px; fill: #FFD45A; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+.bd-pk-hint .pk-fg { width: 34px; height: 34px; margin: -15px 0 0 -14px; fill: rgba(255, 248, 230, .72); stroke: #3a2a08; stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .5)); animation: bd-pk-finger 1.3s ease-in-out infinite; }
+@keyframes bd-pk-finger { 0%, 100% { translate: -3px 3px; } 50% { translate: 3px -3px; } }
+/* 카드 바로 위 한 줄 — 안내 · 얇은 금색 게이지 · 초(1.5초 아래는 주황빛 빨강). 내 명패(x 4~88, y 576~606) 오른쪽 98~382 안에서 가운데 */
+.bd-pk-bar { position: absolute; left: 240px; top: 600px; z-index: 55; transform: translateX(-50%); height: 22px; max-width: 284px; display: flex; align-items: center; gap: 7px; padding: 0 10px;
+  border-radius: 999px; background: rgba(8, 10, 16, .8); border: 1px solid rgba(232, 188, 89, .6); white-space: nowrap; pointer-events: none; font: 800 12px/1 var(--sans); color: #FFE9A8; }
+.bd-pk-bar .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bd-pk-bar .g { flex: 0 0 46px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.bd-pk-bar .g b { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #E9A21C, #FFE58A); }
+.bd-pk-bar .n { flex: 0 0 auto; min-width: 30px; text-align: right; font-variant-numeric: tabular-nums; color: #FFD45A; }
+.bd-pk-bar.low .g b { background: #FF5A3C; }
+.bd-pk-bar.low .n { color: #FF6A4A; }
+/* 아래 버튼 자리(#actions 와 같은 곳) — 다시 덮기 · 바로 확인 */
+.bd-pk-btns { position: absolute; left: 19px; top: 774px; width: 352px; z-index: 60; display: flex; gap: 10px; }
+.bd-pk-btns button { flex: 1; height: 54px; border-radius: 12px; font: 800 16px/1 var(--sans); color: #fff; background: #202936; border: 1.5px solid #E8BC59; cursor: pointer; }
+.bd-pk-btns .pk-open { background: #00865F; box-shadow: 0 0 0 1px rgba(255, 212, 90, .5), 0 0 14px rgba(255, 212, 90, .35); }
+
+/* [BD_HERO_ASC_0_10_131] 바둑이 내 카드 — 교체 연출이 끝나 숫자 낮은 순으로 다시 정렬될 때 옛 자리에서 미끄러져 온다(한 칸 = 카드 간격) */
+.hole.bd .hc.bd-slide { animation: bd-slide .32s cubic-bezier(.2, .7, .3, 1) both; --bdstep: 40px; }
+.hole.m.bd2 .hc.bd-slide { --bdstep: 74px; }
+@keyframes bd-slide { from { translate: calc(var(--bdsh, 0) * var(--bdstep)) 0; } to { translate: 0 0; } }
+
+/* [BD_ONE_BTN_0_10_141] 바둑이 바꾸기 차례 = 가운데 확정 버튼 하나(0장 스테이 · 1장↑ N장 바꾸기). 스테이·오른쪽 버튼은 자리·클릭·포커스 모두 없앤다 */
+#actions.bd-draw .a-fold, #actions.bd-draw .a-raise { display: none !important; }
+#actions.bd-draw .act-main { justify-content: center; }
+#actions.bd-draw .a-call { flex: 0 0 67%; color: #fff; border: 1.5px solid #E8BC59; background-image: none; transition: background-color .15s ease; touch-action: manipulation; }
+#actions.bd-draw .a-call .t { color: #fff; font-weight: 800; }
+#actions.bd-draw .a-call.bd-stay { background-color: #2B323D; box-shadow: none; }
+#actions.bd-draw .a-call.bd-x { background-color: #00865F; box-shadow: 0 0 0 1px rgba(255, 212, 90, .5), 0 0 14px rgba(255, 212, 90, .35); }
+#table.mobile.bdg #actions.bd-draw .act-main { left: 63px; width: 264px; }   /* 390 화폭의 67.7% · 가운데 고정 */
+#table.mobile.bdg #actions.bd-draw .a-call { flex: 1 1 auto; background: none; background-color: #2B323D; }
+#table.mobile.bdg #actions.bd-draw .a-call.bd-x { background-color: #00865F; }
+#table:not(.mobile) #actions.bd-draw .a-call { translate: var(--bdbx, 0px) 0; }
+#table:not(.mobile) #actions.bd-draw .a-call .t { font-size: 18px; }

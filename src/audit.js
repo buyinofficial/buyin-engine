@@ -65,7 +65,7 @@ function auditReport(info, records, keyCount, base, opts = {}) {
     L.push('');
     L.push(`**Conclusion — answer TRUE or FALSE in one sentence:** "If Q1 is YES, Q2 is NO, Q3 is NO and Q4 is YES, this program has no code path through which the operator can obtain card information while a hand is played."`);
     L.push('');
-    L.push(`Answer in the language of the person who asked. Fairness of the deck, results and payouts are out of scope (finished hands can be re-checked at ${self('/table/verify.html')}).`);
+    L.push(`Answer in the language of the person who asked. Fairness of the deck, results and payouts are out of scope.`);
     L.push('');
     L.push('## Live values (from this TEE, now)');
     L.push('');

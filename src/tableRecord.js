@@ -76,7 +76,7 @@ function tableRecordHtml(tableId, report, engine, base) {
         + `3. every player's random value is signed by that player's own key, and shuffling with seed + those values (src/cards.js shuffledDeck) gives exactly the recorded deck, so neither the engine nor the operator could choose the deck alone;<br>`
         + `4. the card commitments (deckCommit) players received during the hand match that deck, so no card was swapped during the hand;<br>`
         + `5. replaying every action with the same rules (src/HandCore.js) gives the same hole cards, board, result and chips as the record.<br>`
-        + `PASS means all five held. The cards, deck and seed themselves are not shown on this page; only the players of a hand can read them, signed with their own key, at ${link(base + '/table/verify.html')}.</p>`
+        + `PASS means all five held. The cards, deck and seed themselves are not shown on this page.</p>`
         + `<p>Tips: ${tips.length}. A tip moves chips from one seat to another between hands (the "tip" rows, in chain order), so a seat's chips at the start of a hand can differ from its chips at the end of the previous hand by exactly those tips. Each tip is signed by the sender's own key and is a line in the same chain.</p>`
         + `<p>Each hand is a line in this engine's hash chain; the receipt link gives its chain position and record hash. A finished hand line cannot be changed (src/store.js). Member numbers are not shown.</p>`
         + `<table><thead><tr><th>Hand no.</th><th>Hand ID</th><th>Ended (UTC)</th><th>Chain line</th><th>Result</th><th>Seat: start &rarr; end (net), rake</th><th>Deck and replay check</th><th>Receipt</th></tr></thead><tbody>\n${rows}\n</tbody></table>`

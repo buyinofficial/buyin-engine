@@ -338,8 +338,63 @@ function myMade() {
     if (madeMemo.k !== k) { const mh = madeHand(cards, board, isOmaha()); madeMemo = { k, v: mh && mh.five ? new Set(mh.five) : null }; }
     return madeMemo.v;
 }
+const BD_SERIF = {   // [BD_PREMIUM_0_10_143] Liberation Serif Bold(OFL) 윤곽 — [폭(대문자 높이 1360 기준), svg]
+    '2': [850, '<svg viewBox="0 -1360 850 1360" aria-hidden="true"><path transform="translate(-86 0)" d="M936-226L936 0L86 0L86-189Q172-281 245-354Q405-512 479-602Q553-693 588-790Q622-887 622-1011Q622-1120 569-1187Q516-1254 428-1254Q366-1254 329-1241Q292-1228 261-1202L218-1008L131-1008L131-1313Q211-1331 288-1343Q364-1356 454-1356Q675-1356 793-1265Q910-1174 910-1006Q910-901 875-815Q840-730 765-649Q689-568 464-385Q378-315 278-226"/></svg>'],
+    '3': [877, '<svg viewBox="0 -1360 877 1360" aria-hidden="true"><path transform="translate(-77 0)" d="M954-365Q954-182 823-81Q692 20 459 20Q273 20 89-20L77-345L169-345L221-130Q308-81 403-81Q524-81 592-158Q660-236 660-375Q660-496 606-560Q551-625 429-633L313-640L313-761L425-769Q514-775 557-834Q599-894 599-1014Q599-1126 549-1190Q498-1254 405-1254Q351-1254 317-1237Q282-1221 251-1202L208-1008L121-1008L121-1313Q223-1339 297-1347Q371-1356 443-1356Q894-1356 894-1026Q894-890 822-806Q750-722 616-702Q954-661 954-365"/></svg>'],
+    '4': [958, '<svg viewBox="0 -1360 958 1360" aria-hidden="true"><path transform="translate(-28 0)" d="M986-265L852-265L852 0L583 0L583-265L28-265L28-428L632-1348L852-1348L852-470L986-470L986-265M583-470L583-867Q583-979 593-1079L194-470"/></svg>'],
+    '5': [867, '<svg viewBox="0 -1360 867 1360" aria-hidden="true"><path transform="translate(-82 0)" d="M480-793Q718-793 834-695Q949-597 949-399Q949-197 824-88Q698 20 464 20Q278 20 94-20L82-345L174-345L226-130Q265-108 322-94Q379-81 425-81Q655-81 655-389Q655-549 597-620Q538-692 410-692Q339-692 280-666L249-653L149-653L149-1341L849-1341L849-1118L260-1118L260-766Q382-793 480-793"/></svg>'],
+    '6': [894, '<svg viewBox="0 -1360 894 1360" aria-hidden="true"><path transform="translate(-70 0)" d="M964-416Q964-205 855-92Q746 20 545 20Q315 20 193-155Q70-330 70-662Q70-878 135-1035Q199-1192 315-1274Q431-1356 582-1356Q738-1356 883-1313L883-1008L796-1008L753-1202Q684-1254 602-1254Q502-1254 440-1126Q377-998 366-768Q475-815 582-815Q765-815 865-712Q964-609 964-416M541-81Q614-81 642-160Q670-239 670-397Q670-538 631-614Q592-690 515-690Q441-690 364-667L364-662Q364-81 541-81"/></svg>'],
+    '7': [857, '<svg viewBox="0 -1360 857 1360" aria-hidden="true"><path transform="translate(-117 0)" d="M250-1118L204-958L117-958L117-1341L974-1341L974-1262L453 0L214 0L779-1118"/></svg>'],
+    '8': [888, '<svg viewBox="0 -1360 888 1360" aria-hidden="true"><path transform="translate(-68 0)" d="M925-1011Q925-901 871-823Q817-746 719-711Q834-668 895-578Q956-488 956-362Q956-172 847-76Q737 20 506 20Q68 20 68-362Q68-490 130-580Q192-670 302-711Q205-748 152-825Q99-902 99-1014Q99-1178 208-1270Q316-1362 514-1362Q708-1362 817-1268Q925-1175 925-1011M672-362Q672-516 632-586Q592-656 506-656Q424-656 388-588Q352-520 352-362Q352-207 389-144Q425-81 506-81Q592-81 632-147Q672-213 672-362M641-1011Q641-1142 608-1201Q575-1261 508-1261Q444-1261 414-1202Q383-1143 383-1011Q383-875 413-819Q443-763 508-763Q577-763 609-820Q641-878 641-1011"/></svg>'],
+    '9': [894, '<svg viewBox="0 -1360 894 1360" aria-hidden="true"><path transform="translate(-56 0)" d="M56-932Q56-1136 173-1246Q290-1356 498-1356Q733-1356 842-1191Q950-1026 950-674Q950-448 887-293Q823-138 704-59Q585 20 418 20Q252 20 107-23L107-328L194-328L237-134Q272-109 321-95Q369-81 414-81Q522-81 583-203Q643-326 653-558Q549-521 446-521Q265-521 161-629Q56-737 56-932M350-928Q350-642 506-642Q582-642 656-660L656-674Q656-963 622-1109Q587-1255 500-1255Q350-1255 350-928"/></svg>'],
+    '10': [1313, '<svg viewBox="0 -1360 1313 1360" aria-hidden="true"><path transform="scale(0.78 1) translate(-164 0)" d="M685-1352L685-110L918-86L918 0L164 0L164-86L396-110L396-1121L165-1045L165-1130L543-1352L685-1352M1847-676Q1847 20 1407 20Q1195 20 1087-158Q979-336 979-676Q979-1009 1087-1185Q1195-1362 1415-1362Q1627-1362 1737-1187Q1847-1013 1847-676M1554-676Q1554-988 1519-1124Q1484-1261 1409-1261Q1335-1261 1304-1129Q1272-997 1272-676Q1272-350 1304-215Q1336-80 1409-80Q1483-80 1519-218Q1554-357 1554-676"/></svg>'],
+    'A': [1444, '<svg viewBox="0 -1360 1444 1360" aria-hidden="true"><path transform="translate(-20 0)" d="M256-100L428-73L428 0L20 0L20-73L120-100L597-1352L887-1352L1362-100L1464-73L1464 0L867 0L867-73L1022-100L894-447L379-447L256-100M856-557L641-1150L420-557"/></svg>'],
+    'J': [877, '<svg viewBox="0 -1360 877 1360" aria-hidden="true"><path transform="translate(-91 0)" d="M501-276L501-1242L329-1268L329-1341L968-1341L968-1268L816-1242L816-432Q816-215 696-97Q576 20 354 20Q279 20 207 12Q134 3 91-10L91-314L180-314L210-135Q229-112 264-99Q299-86 341-86Q410-86 456-134Q501-182 501-276"/></svg>'],
+    'Q': [1403, '<svg viewBox="0 -1360 1403 1360" aria-hidden="true"><path transform="translate(-100 0)" d="M100-672Q100-1356 797-1356Q1141-1356 1317-1182Q1493-1009 1493-672Q1493-175 1119-32L1169 29Q1316 213 1421 213Q1473 213 1503 205L1503 291Q1482 301 1406 317Q1329 332 1267 332Q1194 332 1138 319Q1081 305 1033 277Q984 248 938 202Q891 155 785 20Q452 18 276-158Q100-335 100-672M432-672Q432-353 520-216Q607-80 797-80Q986-80 1074-217Q1161-354 1161-672Q1161-989 1074-1122Q986-1255 797-1255Q607-1255 520-1122Q432-989 432-672"/></svg>'],
+    'K': [1542, '<svg viewBox="0 -1360 1542 1360" aria-hidden="true"><path transform="translate(-35 0)" d="M1010-1341L1469-1341L1469-1268L1305-1242L862-851L1452-100L1577-73L1577 0L1139 0L638-646L522-546L522-100L715-73L715 0L35 0L35-73L207-100L207-1242L35-1268L35-1341L695-1341L695-1268L522-1242L522-696L1133-1242L1010-1268"/></svg>']
+};
+/**
+ * [BD_PREMIUM_0_10_143] 바둑이 내 카드 앞면 = 사용자 시안 「히어로 카드 최종」(redesign/BUYIN_BADUGI_HERO_PREMIUM_CLAUDE_KO.md, 12-16 — 03 빅 심볼을 바꿈).
+ *   아이보리 종이 + 얇은 샴페인 골드 안쪽 테두리, 왼쪽 위 굵은 클래식 세리프 숫자(카드 높이 20%) + 바로 아래 같은 색 작은 무늬(14%, 숫자 세로 중심축),
+ *   네 장 모두 오른쪽 아래 큰 무늬(모양별 42~50%, 색을 채우고 안쪽에만 가는 곡선 무늬). 크기는 모두 카드 폭 기준 cqw(휴대폰 90×130 · PC 86×124 그대로)
+ */
+const BD_RK = 28.9, BD_PIP = 20.2;   // 숫자 대문자 높이 · 작은 무늬 높이(cqw — 카드 높이 = 144.4cqw)
+const BD_BIG = { h: [65.9, 60.6], s: [65.4, 68], d: [52.5, 70], c: [63.5, 66] };   // 큰 무늬 [폭, 높이] cqw
+/**
+ * [BD_PREMIUM_0_10_143] 큰 무늬 그림 — 색을 꽉 채운 무늬 + 안쪽에만 가는 곡선 무늬(둥근 고리 여러 개를 겹친 장미 무늬, 무늬 모양으로 잘라 냄) + 바깥선.
+ *   그림 한 장(data: SVG)이라 카드마다 id 가 겹치지 않는다(그림 안의 clipPath 는 그 그림 안에서만). 선 수는 작은 화면에서도 뭉치지 않게 14개 · 가는 선(폭/190)
+ */
+const BD_BIG_IMG = {};
+(function () {
+    const COL = { h: ['#A3122A', 'rgba(255,214,206,.48)', '#760A1B'], d: ['#A3122A', 'rgba(255,214,206,.48)', '#760A1B'], s: ['#141416', 'rgba(232,226,212,.36)', '#000'], c: ['#141416', 'rgba(232,226,212,.36)', '#000'] };
+    for (const s of ['s', 'h', 'd', 'c']) {
+        const [vb, d] = SUIT_SHAPE[s];
+        const [, , w, h] = vb.split(' ').map(Number);
+        const cx = w / 2, cy = h * (s === 's' ? 0.55 : s === 'h' ? 0.42 : s === 'c' ? 0.5 : 0.5);
+        const R = Math.min(w, h) * 0.24, r = Math.min(w, h) * 0.32, n = 14;
+        let rings = '';
+        for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; rings += `<circle cx="${(cx + R * Math.cos(a)).toFixed(2)}" cy="${(cy + R * Math.sin(a)).toFixed(2)}" r="${r.toFixed(2)}"/>`; }
+        const [fill, line, edge] = COL[s];
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"><defs><clipPath id="k"><path d="${d}"/></clipPath></defs>`
+            + `<path d="${d}" fill="${fill}"/><g clip-path="url(#k)" fill="none" stroke="${line}" stroke-width="${(w / 190).toFixed(2)}">${rings}</g>`
+            + (s === 'c' ? '' : `<path d="${d}" fill="none" stroke="${edge}" stroke-width="${(w / 90).toFixed(2)}"/>`) + '</svg>';   // 클로버는 원·삼각형을 겹친 도형이라 바깥선을 그리면 안쪽 구성선이 보인다
+        BD_BIG_IMG[s] = `url('data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}')`;   // 작은따옴표 — 카드 style="…" 속성 안에 들어간다
+    }
+})();
+
 function cardEl(code, opts = {}) {
     if (!code) { const b = el('div', 'card back'); return b; }
+    if (opts.bd) {   // [BD_PREMIUM_0_10_143] (종전 [BD_CARD03_0_10_128] 빅 심볼)
+        const r0 = code[0] === 'T' ? '10' : code[0], s0 = code[1];
+        const c0 = el('div', `card bdc ${s0 === 'h' || s0 === 'd' ? 'red' : 'black'} ${s0}${opts.dim ? ' dim' : ''}${opts.glow ? ' glow' : ''}${opts.made ? ' made' : ''}`);
+        const g = BD_SERIF[r0], rw = g ? g[0] / 1360 * BD_RK : 0;
+        const [, , vw, vh] = SUIT_SHAPE[s0][0].split(' ').map(Number), pw = BD_PIP * vw / vh, bg = BD_BIG[s0];
+        c0.innerHTML = `<span class="bdf"></span><span class="bdr" aria-label="${r0}" style="width:${rw.toFixed(2)}cqw">${g ? g[1] : ''}</span>`
+            + `<span class="bds" aria-label="${SUIT[s0]}" style="left:${(7.5 + rw / 2 - pw / 2).toFixed(2)}cqw;width:${pw.toFixed(2)}cqw">${suitSvg(s0)}</span>`
+            + `<span class="bdbig" style="--bw:${bg[0]}cqw;--bh2:${bg[1]}cqw;background-image:${BD_BIG_IMG[s0]}"></span>`;
+        c0.dataset.card = code;
+        return c0;
+    }
     const r = code[0] === 'T' ? '10' : code[0], s = code[1];
     const red = s === 'h' || s === 'd';
     const c = el('div', `card ${red ? 'red' : 'black'} ${s}${opts.dim ? ' dim' : ''}${opts.glow ? ' glow' : ''}${opts.made ? ' made' : ''}${r === '10' ? ' ten' : ''}`);
@@ -683,9 +738,10 @@ function listen() {
             stopTurnSfx(); if (S.turnAlert) startTurnSfx();   // [SFX_ORIG_0_10_9] 내 차례 동안 반복 · [SETTINGS2_0_10_23] 끌 수 있다
             buzz(VIB_TURN);   // [SETTINGS2_0_10_23] 내 차례 진동(안드로이드) · [VIB_STRONG_0_10_28] 더 길게
             S.turnAt = Date.now();   // [ACT_GUARD_0_10_74]
+            bdFxFinish();   // [BD_DRAW_FX_0_10_128] 내 입력이 필요하다 — 남은 내 교체 연출을 걷고 지금 패를 바로
             const pc = S.preCall;
             if (pc && !d.draw) S.preCall = null;
-            if (d.draw) { myTurnCue(); if (!S.drawHinted && S.layout === 'mobile') { S.drawHinted = true; toast(t('drawPick'), 2600); } }   // [BADUGI_0_10_96] 휴대폰은 안내를 한 번 알림으로   // [BADUGI_0_10_96] 바꾸기 차례는 예약(체크/폴드·콜)을 쓰지 않는다 — 다음 베팅 차례까지 그대로
+            if (d.draw) { myTurnCue(); }   // [BD_M_UI_0_10_126] 휴대폰 가운데 「버릴 카드를 눌러 고르세요」 알림은 없앴다(시안 — 체크박스·아래 버튼이 대신한다)   // [BADUGI_0_10_96] 휴대폰은 안내를 한 번 알림으로   // [BADUGI_0_10_96] 바꾸기 차례는 예약(체크/폴드·콜)을 쓰지 않는다 — 다음 베팅 차례까지 그대로
             else if (S.preAct && S.hand && S.preAct === S.hand.handId) {   // 예약해 둔 체크/폴드 — 체크할 수 있으면 체크, 아니면 폴드
                 // [AUTO_FOLD_KEEP_0_10_84] 낼 돈이 없어 체크한 뒤에도 예약은 이 판 끝까지 — 다음 라운드에 벳이 나오면 폴드.
                 //   종전엔 체크하면서 예약이 지워져 「자동폴드가 될 때도 있고 안 될 때도 있다」(운영 피드백 11-30). 폴드하면 아래 action 에서 지운다
@@ -797,6 +853,7 @@ function listen() {
         notice(t('sizeDone').replace('{n}', d.size), 5000);
         render();
     });
+    on('paid', (d) => { if (d && d.added > 0) notice(t('ptExt').replace('{h}', ptDur(d.added)), 5000, 'start'); if (S.gate) { S.gate.paid = d; renderGate(); } });   // [ROOM_TIME_0_10_147] 방장이 이용 시간을 늘렸다
     on('stopnext', (d) => { notice(t(d && d.done ? 'stopDone' : d && d.set ? 'stopSet' : 'stopOff'), 4500); });   // [STOP_NEXT_0_10_69]   // [BOMB_TEST_0_10_31] 방장 시험 — 다음 판 붐팟 1회
     on('topup', (d) => {   // [TOPUP_0_10_30] 게임 중 추가 바이인 — 받음(pending, 판이 끝나면) / 칩에 들어감
         if (d.seat === mySeat()) toast(d.pending ? t('tuPending') : t('tuDone'), 3500);
@@ -860,9 +917,6 @@ async function onSnapshot(d) {
     } else if (!S.guest) openHostPop(false);   // 바이인 신청 목록을 미리 띄워 둔다(숨긴 채) — 새 신청 수를 배지로
     S.live = true;   // 이제부터 오는 이벤트는 실시간 — 연출을 한다
     if (d.room && d.room.sizeNext && d.room.sizeNext !== d.room.maxPlayers) notice(t('sizeNext').replace('{n}', d.room.sizeNext), 7000);   // [ROOM_SIZE_0_10_89] 들어와 보니 인원 바꾸기 예약 중
-    // [VMARK_RESYNC] 이 브라우저에 남은 검증 예약을 로비에 한 번 더 보낸다 — 누른 순간 한 번만 보내면 로비 틀이 다 뜨기 전에
-    // 테이블을 나가거나(휴대폰) 그때 로비가 옛 판이면 로비 쪽에 남지 않았다. 로비는 받은 것을 합치기만 한다(같은 값이면 그대로)
-    if (!S.watch && Object.keys(vmarks()).length) setTimeout(() => toLobby({ src: 'buyin-tee', type: 'vmarks', marks: vmarks() }), 1500);
     // [PRELOAD_0_10_10] 입장하자마자 효과음을 받아 해독해 둔다(소리 장치는 첫 터치에 켜진다 — 종전엔 첫 터치에야 받기 시작해 첫 소리들이 늦거나 빠졌다)
     setTimeout(() => { if (audio()) preloadSfx(); }, 300);
     setTimeout(preloadImages, 1000);
@@ -976,7 +1030,8 @@ async function openHole(d) {
         let ok = !!commits;
         for (const c of cards) ok = ok && await V.checkOpening(d.handId, commits, c);
         // [BADUGI_0_10_96] 바꿔 받은 카드 — 버린 자리만 뒷면으로 날아와 뒤집힌다(덱 위치로 알아본다). 고른 표시는 지운다
-        if (d.draw && S.hole && S.holeHandId === d.handId) {
+        if (d.draw && S.hole && S.holeHandId === d.handId && bdMobile()) bdHeroDraw(d.handId, cards);   // [BD_DRAW_FX_0_10_128]
+        else if (d.draw && S.hole && S.holeHandId === d.handId) {
             const had = new Set(S.hole.map((x) => x.i));
             cards.forEach((x, k) => { if (!had.has(x.i)) S.anim[`dr:${d.handId}:${x.i}`] = Date.now() + 120 + k * HOLE_STAGGER_MS; });
             play('card');
@@ -989,7 +1044,6 @@ async function openHole(d) {
         //   뒤집기가 두 장 도착 뒤(heroFlipAt)에 시작되게 그만큼 당겨 둔다
         // [FAST_HOLE_0_10_86] 더 빨리 연다 — 뒤집기 0.71 → 0.5초(앞 0.265초가 뒷면), 도착 뒤 기다림 0.25 → 0.06초(heroFlipAt), 받자마자 0.12초
         if (!(hk in S.anim)) S.anim[hk] = S.live ? Math.max(Date.now() + 120, (S.heroFlipAt && S.heroFlipAt > Date.now() - 5000 ? S.heroFlipAt : 0)) - HOLE_BACK_MS : 0;
-        V.saveHole(d.handId, cards);   // 판이 끝난 뒤 '내 판 기록 검증하기'가 기록과 맞춰 본다
     } catch (e) { S.holeOk = false; console.error('hole', e); }
     render();
 }
@@ -1015,9 +1069,11 @@ function onAction(d) {
     // [SFX_ORIG_0_10_9] 내가 이미 누를 때 소리를 낸 액션이면(엔진 메아리) 건너뛴다. 시간 초과 자동 폴드·예약 체크 등은 그대로 소리
     const hs = d.seat === mySeat() && S.heroSfx;
     if (d.action === 'DRAW') {
-        if (p) p.drawN = d.amount; if (d.seat !== mySeat()) play('card', 0.5);
+        if (p) p.drawN = d.amount;
         // [BD_DRAW_LOG_0_10_97] 아침·점심·저녁 바꾼 장수 — 엔진이 몇 번째 바꾸기인지(drawNo) 같이 보낸다(옛 엔진은 지금 단계로)
         const k = (d.drawNo || bdRound()) - 1;
+        if (!bdMobile()) { if (d.seat !== mySeat()) play('card', 0.5); }
+        else bdOnDraw(d, k);   // [BD_DRAW_FX_0_10_128] 휴대폰 — 자리마다 교체·스테이 연출(같은 소식이 두 번 와도 한 번)
         if (k >= 0 && k < 3) { const dr = S.hand.draws || (S.hand.draws = {}); (dr[d.seat] || (dr[d.seat] = [null, null, null]))[k] = d.amount; }
     }   // [BADUGI_0_10_96] 바꾼 장수(공개) — 내 소리는 새 카드가 올 때
     else if (hs && hs.cls === sfxCls(d.action) && Date.now() - hs.at < 5000) S.heroSfx = null;
@@ -1039,9 +1095,8 @@ async function checkPublic(handId, list) {
 }
 
 function onResult(d) {
+    if (S.bdPeek) bdPeekDone('end');   // [BD_PEEK_0_10_130] 쇼다운·판 끝이 먼저 오면 덮개를 바로 걷는다
     if (!S.hand) return;
-    // [VMARK] 내가 앉았던 판이 끝나면 「전판 검증 체크」 대상이 된다(관전은 제외)
-    if (!S.watch && d.handId && S.hand.seats && S.hand.seats.some((x) => x.seat === mySeat())) { S.prevHand = { handId: String(d.handId) }; renderVmark(); }
     checkPublic(d.handId, [...Object.values(d.holes || {}).flat(), ...(d.board || []), ...(d.peekBoard || [])]);
     // [SHOWDOWN_SEQ_0_10_4] 아직 안 연 홀카드 — 레이즈홀덤처럼 한 자리씩 연다(패자 먼저, 승자 마지막). 올인 런아웃이면 onRunout 이 이미 순서를 정했다
     const fresh = Object.keys(d.holes || {}).map(Number).filter((seat) => !S.reveal[seat] && seat !== mySeat());
@@ -1071,7 +1126,11 @@ function onResult(d) {
     const focus = mainW.find((w) => Array.isArray(w.winningCards) && w.winningCards.length) || null;
     const cards = new Set(focus ? focus.winningCards.map(codeOf).filter(Boolean) : []);
     const fName = focus ? (hands[focus.seat] || prettyRank(focus.handRank || '')) : '';
-    const winners = { seats: win, hands, cards, focus: focus ? focus.seat : null, big: fName ? `${t(new Set(mainW.map((w) => w.seat)).size > 1 ? 'mainTie' : 'mainWin')} · ${localHand(fName, getLang())}` : '' };
+    // [BD_SD_WIN_0_10_142] 팟별 승자·받은 금액(엔진 net — 좌석 금액은 이 합) — 중앙 「메인 팟 👑 닉네임 | 족보 | +금액」 줄에 쓴다. 미콜 반환 제외
+    const potMap = new Map();
+    for (const w of real) { const i = typeof w.potIndex === 'number' ? w.potIndex : 0; if (!potMap.has(i)) potMap.set(i, []); potMap.get(i).push({ seat: w.seat, amt: Number(w.net) || 0 }); }
+    const pots = [...potMap.entries()].sort((a, b) => a[0] - b[0]).map(([idx, list]) => ({ idx, list }));
+    const winners = { pots, seats: win, hands, cards, focus: focus ? focus.seat : null, big: fName ? `${t(new Set(mainW.map((w) => w.seat)).size > 1 ? 'mainTie' : 'mainWin')} · ${localHand(fName, getLang())}` : '' };
 
     const hid = d.handId;
     const now = Date.now();
@@ -1118,7 +1177,7 @@ function onResult(d) {
                 if (!kind[w.seat] || rank[k] > rank[kind[w.seat]]) kind[w.seat] = k;
             }
             for (const st of Object.keys(kind)) if (kind[st] === 'main' && !(gross[st] > 0)) delete kind[st];   // [WIN_FX_ALWAYS_0_10_23] 메인 팟에서 받은 게 있으면 승자 연출(찹 포함)
-            setTimeout(() => { if (S.hand && S.hand.handId === hid) for (const [st, k] of Object.entries(kind)) winnerVfx(Number(st), hands[st] || '', k); }, 600);
+            setTimeout(() => { if (S.hand && S.hand.handId === hid) for (const [st, k] of Object.entries(kind)) if (!bdMobile()) winnerVfx(Number(st), hands[st] || '', k); }, 600);   // [BD_SD_WIN_0_10_142] 휴대폰 바둑이는 카드 위 WIN 배지가 대신한다(겹쳐 두 번 돌지 않게)
         }
         flushSeats();
         if (Object.values(gross).some((v) => v > 0)) play('win');
@@ -1247,6 +1306,8 @@ function flushSeats() {
 function sdCards(m, seat, shown) {
     const sd = S.sd, timed = sd && S.hand && sd.handId === S.hand.handId && seat in sd.at;
     if (shown.length > 2) m.classList.add('om', 'om' + shown.length);   // [OMAHA_0_10_23] 공개된 4·5장 — 겹쳐 펼침
+    // [BD_SD_ASC_0_10_129] 바둑이 쇼다운 — 상대 카드를 낮은 숫자부터(A 가 가장 낮음, 같은 숫자는 무늬 순). 그리는 순서만, 카드는 그대로
+    if (isBadugi()) shown = bdAsc(shown);
     shown.forEach((c, i) => {
         const w = el('div', 'mc');
         const code = codeOf(c);
@@ -1469,54 +1530,7 @@ function renderNow() {
     renderGate();
     renderClock();
     keepInside();   // [SIDE_OUT_0_10_17]
-}
-
-/**
- * [VMARK] 전판 검증 체크 — 방금 끝난 내 판을 「검증 예약」해 둔다. 판 기록은 테이블이 닫힌 뒤에 열리므로(같은 상대와 치는 동안 폴드 카드 보호)
- * 지금은 표시만 남기고, 게임이 끝나면 로비 「내 게임 기록」에서 그 판만 골라 검증 화면(verify.html#hand=)으로 연다.
- *   ① 이 TEE 주소의 저장소 buyin.vmarks — verify.html 의 「검증 예약」 딱지
- *   ② 로비 저장소 — 숨은 로비 틀(/verify-mark/, CSP frame-src 로 이미 허용된 로비 주소)에 postMessage. 보내는 것은 판 번호(공개 영수증에 있는 값)뿐
- */
-const VMARK_KEY = 'buyin.vmarks';
-function vmarks() { try { const m = JSON.parse(localStorage.getItem(VMARK_KEY) || '{}'); return m && typeof m === 'object' ? m : {}; } catch (_e) { return {}; } }
-function renderVmark() {
-    const b = $('#btn-vmark'); if (!b) return;
-    const h = S.prevHand;
-    b.hidden = !h || !!S.watch;
-    if (b.hidden) return;
-    const done = !!vmarks()[h.handId];
-    b.classList.toggle('done', done);
-    $('span', b).textContent = done ? t('vmarked') : t('vmark');
-}
-let vmBridge = null, vmQueue = [];
-function toLobby(msg) {
-    const origin = new URL(LOBBY_URL).origin;
-    if (!vmBridge) {
-        vmBridge = el('iframe', 'vm-bridge'); vmBridge.hidden = true; vmBridge.setAttribute('aria-hidden', 'true'); vmBridge.tabIndex = -1;
-        vmBridge.src = `${LOBBY_URL}/verify-mark/`;
-        document.body.appendChild(vmBridge);
-    }
-    if (vmBridge.ready) vmBridge.contentWindow.postMessage(msg, origin); else vmQueue.push(msg);
-}
-/** 다리 페이지가 「받을 준비 됨」을 알리면 쌓아 둔 것을 보낸다(틀의 load 는 로비 스크립트가 귀를 열기 전에 온다) */
-function vmBridgeReady(src) {
-    if (!vmBridge || src !== vmBridge.contentWindow) return;
-    vmBridge.ready = true;
-    const origin = new URL(LOBBY_URL).origin;
-    for (const m of vmQueue.splice(0)) vmBridge.contentWindow.postMessage(m, origin);
-}
-function markPrevHand() {
-    const h = S.prevHand; if (!h) return;
-    const m = vmarks();
-    if (!m[h.handId]) {
-        m[h.handId] = Date.now();
-        const keep = Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, 300);   // 최근 300판만
-        try { localStorage.setItem(VMARK_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (_e) { /* 사생활 보호 모드 */ }
-        play('minichip');
-        toast(t('vmarkToast').replace('{n}', String(h.handId).split('.').pop()), 3600);
-    }
-    toLobby({ src: 'buyin-tee', type: 'vmarks', marks: vmarks() });   // 전체를 보낸다(앞서 못 보낸 것도 같이)
-    renderVmark();
+    bdWinFix();   // [BD_SD_WIN_0_10_142]
 }
 
 /** [WAIT_NEXT] 판이 진행 중인데 이 자리는 이번 판 카드가 없다 — 다음 판부터 들어오는 자리(자리 비움·올인 정리 중은 각자 표시가 따로 있다) */
@@ -1687,7 +1701,10 @@ function renderBoard() {
     const board = $('.board');
     board.innerHTML = '';
     board.classList.toggle('bd', isBadugi());
-    if (isBadugi()) {
+    $('#table').classList.toggle('bdg', isBadugi());   // [BD_M_UI_0_10_126] 휴대폰 바둑이 화면 배치(table.css)
+    // [BD_SD_CLEAN_0_10_129] 휴대폰 쇼다운(카드 공개~결과) — 가운데 아침·점심·저녁과 안내 멘트를 숨겨 상대 카드 결과가 잘 보이게
+    const bdSdNow = bdMobile() && h && (S.winners || (S.sd && S.sd.handId === h.handId));
+    if (isBadugi() && !bdSdNow) {
         // [BADUGI_0_10_96] 보드 대신 아침 · 점심 · 저녁 — 지금 단계에 불, 지난 단계는 흐린 금빛. 아래에 「카드 바꾸기 / 베팅」
         const r = h ? bdRound() : 0, drawing = bdDrawing();
         const pills = ['bdMorning', 'bdLunch', 'bdEvening'].map((k, i) => `<span class="bd-r${i + 1 < r ? ' past' : ''}${i + 1 === r ? ' now' : ''}">${esc(t(k))}</span>`).join('<i class="bd-sep"></i>');
@@ -1731,6 +1748,20 @@ function renderBoard() {
     let big = $('.win-hand');
     if (!big) { big = el('div', 'win-hand'); $('#board-area').appendChild(big); }
     big.textContent = (S.winners && S.winners.big) || '';
+    // [BD_SD_RANK_0_10_129] 휴대폰 바둑이 — 승자 족보를 짧은 말(「9베이스」·「5메이드」)로, 금빛 알약으로 크게(table.css)
+    const bdW = bdMobile() && S.winners && S.winners.big && S.winners.focus != null ? bdShort(S.winners.hands[S.winners.focus]) : null;
+    big.classList.toggle('bdw', !!bdW);
+    if (bdW) big.innerHTML = `<span>${esc(S.winners.big.split(' · ')[0])}</span><b class="${bdW.tier}">${esc(bdW.text)}</b>`;
+    // [BD_SD_WIN_0_10_142] 휴대폰 바둑이 — 팟마다 한 줄(PC 는 그대로 — 가운데 줄이 1.5배 내 카드 뒤라) 「메인 팟 👑 닉네임 | 족보 | +그 팟에서 받은 금액」, 공동 승자는 같은 줄에 사람마다
+    const bdP = bdMobile() && S.winners && S.winners.big && S.winners.pots && S.winners.pots.length ? S.winners.pots : null;
+    big.classList.toggle('bdp', !!bdP);
+    if (bdP) {
+        big.classList.add('bdw');
+        big.innerHTML = bdP.map((p) => `<div class="bdp-row${p.list.length > 1 ? ' multi' : ''}"><span class="bdp-l">${esc(p.idx === 0 ? t('bdPotMain') : t('bdPotSide').replace('{n}', String(p.idx)))}</span>`
+            + p.list.map((w) => { const st = S.seats[w.seat], hn = S.winners.hands[w.seat] || '', sh = hn ? bdShort(hn) : null;
+                return `<span class="bdp-w">${BD_CROWN}<b class="bdp-n">${esc(st ? st.nickname : '#' + (w.seat + 1))}</b>${sh ? `<i>|</i><b class="bdp-r ${sh.tier}">${esc(sh.text)}</b>` : ''}${w.amt > 0 ? `<i>|</i><b class="bdp-a">+${esc(dm(w.amt))}</b>` : ''}</span>`; }).join('')
+            + '</div>').join('');
+    }
     big.hidden = !big.textContent;
     // [MADE_CARD_0_10_68] 강조가 켜진 순간 한 번만 밝아지게 — 다시 그려도 처음 켜진 시각에서 이어서(animDelay)
     const tb = $('#table');
@@ -1986,6 +2017,11 @@ function seatPanel(seat, s) {
         if (kind) return { panel: kind, label: t(kind), amt: bet };
         const forced = h.bomb ? t('ante') : seat === h.bb ? 'BB' : seat === h.sb ? 'SB' : '';
         return { panel: 'blind', label: forced, amt: bet };
+    }
+    if (p.act === 'DRAW' && bdMobile()) {   // [BD_DRAW_FX_0_10_128] 휴대폰 — 교체 중에만 「N장 교체」(금빛), 스테이는 「STAY」 약 1초, 그 뒤에는 띠 없음(장수는 아래 칸)
+        if (bdOppNow(seat)) return { band: 'bdx', text: tn('bdXchg', p.drawN) };
+        if (bdStayNow(seat)) { renderAt(S.bdStay[seat].t0 + BDX.stay + 20); return { band: 'bdstay', text: 'STAY' }; }
+        return null;
     }
     if (p.act === 'DRAW') return { band: 'draw', text: Number.isFinite(p.drawN) ? (p.drawN > 0 ? tn('drawBand', p.drawN) : t('drawStay')) : t('drawBtn') };   // 프로필 띠는 좁다 — 「3장」   // [BADUGI_0_10_96] 바꾼 장수
     if (p.allIn) return { band: 'allin' };
@@ -2284,9 +2320,12 @@ function textEm(str) {
 const actAmt = (n) => (S.layout === 'mobile' ? compact(n) : dmCur(n));
 function fitActions() {
     const mob = S.layout === 'mobile';
+    // [BD_M_UI_0_10_126] 휴대폰 바둑이는 버튼이 넓다(바꾸기 두 칸 171px · 베팅 네 칸 82px) — 그 폭에 맞춰 글자를 크게
+    const bdg = mob && isBadugi(), act = $('#actions');
+    const room = bdg ? (act.classList.contains('bd-draw') ? 150 : act.classList.contains('pre') ? 96 : 72) : 59, tBase = bdg ? (act.classList.contains('bd-draw') ? 18 : 15) : 13;
     document.querySelectorAll('.act-main .t, .act-main .s').forEach((x) => {
-        const base = x.classList.contains('t') ? 13 : 12;
-        x.style.fontSize = mob ? Math.max(7, Math.min(base, 59 / textEm(x.textContent))).toFixed(1) + 'px' : '';
+        const base = x.classList.contains('t') ? tBase : 12;
+        x.style.fontSize = mob ? Math.max(7, Math.min(base, room / textEm(x.textContent))).toFixed(1) + 'px' : '';
     });
 }
 function nameboxEl(s, w, hgt, nmPx, stPx, avSize = 0) {
@@ -2361,13 +2400,18 @@ function blindTag(seat) {
 //   0장 = 민트, 1~4장 = 골드. 왼쪽부터 아침 → 점심 → 저녁. hero = 내 자리(카드 위 가운데, 조금 크게) — 같은 함수·같은 기록(S.hand.draws, 엔진이 확정한 DRAW)
 function drawBoxes(parent, seat, x, y, mobile, hero) {
     if (!isBadugi() || !S.hand || S.winners) return;
+    if (mobile && !hero && sdShown(seat) && S.sd && S.sd.handId === S.hand.handId) return;   // [BD_SD_RANK_0_10_129] 카드가 열린 자리는 그 자리에 족보 알약
     const got = (S.hand.draws && S.hand.draws[seat]) || [];
     const now = bdDrawing() ? bdRound() - 1 : -1;
+    // [BD_DRAW_FX_0_10_128] 교체 연출이 끝난 뒤에 그 회차 장수를 적는다
+    const hold = S.bdHold && S.bdHold[seat];
+    const hk = hold && hold.handId === S.hand.handId && Date.now() < hold.until ? hold.k : -1;
+    if (hk >= 0) renderAt(hold.until + 20);
     const box = el('div', 'bd-draws' + (mobile ? ' m' : '') + (hero ? ' hero' : ''));
     box.dataset.testid = 'bd-draws-' + seat;
     [0, 1, 2].forEach((i) => {
         const n = got[i];
-        const done = Number.isFinite(n);
+        const done = Number.isFinite(n) && i !== hk;
         const c = el('div', 'bd-dc' + (done ? (n === 0 ? ' stay' : ' done') : ' wait') + (!done && i === now ? ' now' : ''),
             `<b>${done ? n : '-'}</b>`);
         c.dataset.testid = `bd-draw-${seat}-${i}`;
@@ -2479,6 +2523,93 @@ function mobileAvatarX(a) {
     return a.x + (a.role >= 1 && a.role <= 3 ? 10 : a.role >= 6 ? -5 : 0);
 }
 
+const BD_CROWN = '<svg class="bd-crw" viewBox="0 0 24 20" aria-hidden="true"><path d="M2 6l5 4 5-8 5 8 5-4-2 11H4z"/><rect x="4" y="16.4" width="16" height="2.4" rx="1"/></svg>';   // [BD_SD_WIN_0_10_142]
+/** [BD_SD_WIN_0_10_142] 휴대폰 바둑이 결과 — 이 자리가 이겼으면 { won, sh } (엔진 결과 금액·족보 그대로, 공개된 패만) */
+function bdWinOf(seat) {
+    if (!bdMobile() || !S.winners || !(S.winners.seats[seat] > 0)) return null;
+    const hn = S.reveal[seat] || seat === mySeat() ? S.winners.hands[seat] : '';
+    const sh = hn ? bdShort(hn) : null;
+    return sh ? { won: S.winners.seats[seat], sh } : null;
+}
+/** [BD_SD_WIN_0_10_142] WIN 배지(검정 바탕 · 골드 입체 글자 · 좌우 날개) — 결과 때 한 번 커졌다 돌아오고 금빛이 한 번 지나간다(animDelay 로 다시 그려도 반복 안 함) */
+function bdWinBadge(w, h, key) {
+    const b = el('div', 'bd-wbadge' + (w < 96 ? ' nw' : ''), '<i class="wl"></i><b>WIN</b><i class="wr"></i>');
+    b.style.width = w.toFixed(1) + 'px'; b.style.height = h.toFixed(1) + 'px'; b.style.setProperty('--bh', h.toFixed(1) + 'px');
+    if (S.hand) b.style.setProperty('--wbd', animDelay(key));
+    b.dataset.testid = 'bd-win-badge';
+    return b;
+}
+/**
+ * [BD_SD_WIN_0_10_142] 사용자 지시서 redesign/BUYIN_BADUGI_SHOWDOWN_CLAUDE_KO.md(12-16) — 상대 승자 자리를 카드 묶음 기준으로:
+ *   카드 바로 위 = 왕관 + 짧은 족보(묶음 폭), 카드 안쪽 아래 가운데 = WIN 배지(묶음 80%), 카드 바로 아래 = [+수익금 | 닉네임·보유머니] 한 줄(45:55, 바깥선 하나)
+ */
+function bdWinSeat(node, nb, seat, wi) {
+    const box = node.querySelector('.avc.shown.bd');
+    if (!box) return;
+    const left = parseFloat(box.style.left) || 0, W = parseFloat(box.style.width) || 138, top = parseFloat(box.style.top) || 0, H = BD_SD.m.ch;
+    box.classList.add('bd-wcards');
+    if (S.hand) box.style.setProperty('--wgd', animDelay(`bdwg:${S.hand.handId}:${seat}`));
+    const hd = el('div', 'bd-whd ' + wi.sh.tier, BD_CROWN + `<b>${esc(wi.sh.text)}</b>`);
+    hd.style.left = left + 'px'; hd.style.width = W + 'px'; hd.style.top = (top - 22) + 'px';
+    hd.dataset.testid = 'bd-win-head-' + seat;
+    node.appendChild(hd);
+    const bw = W * 0.8, bh = Math.max(18, Math.min(24, H * 0.25));
+    const bd = bdWinBadge(bw, bh, `bdwb:${S.hand ? S.hand.handId : ''}:${seat}`);
+    bd.style.left = (left + (W - bw) / 2) + 'px'; bd.style.top = (top + H - bh - 5) + 'px';
+    node.appendChild(bd);
+    const aw = W * 0.45;
+    const bar = el('div', 'bd-wbar', `<span class="bd-wamt"><b>+${esc(dm(wi.won))}</b></span>`);
+    bar.style.left = left + 'px'; bar.style.width = W + 'px'; bar.style.top = '25px';
+    bar.dataset.testid = 'bd-win-bar-' + seat;
+    const amt = bar.querySelector('b'); amt.style.fontSize = Math.max(9, Math.min(15, (aw - 8) / textEm('+' + dm(wi.won)))).toFixed(1) + 'px';
+    node.appendChild(bar);
+    bar.querySelector('.bd-wamt').style.width = aw + 'px';
+    nb.classList.add('in-wbar'); nb.style.left = (left + aw) + 'px'; nb.style.width = (W - aw) + 'px';
+    node.appendChild(nb);   // 바 위로(글자가 가려지지 않게)
+    const dl = node.querySelector(':scope > .dealer');   // 딜러 표시는 WIN 배지·카드와 안 겹치게 아래 바 줄의 테이블 안쪽 옆으로
+    if (dl) {
+        if (!node.dataset.bdx) { dl.style.left = (left - 14) + 'px'; dl.style.top = (top - 11.5) + 'px'; }   // 위 자리 = 족보 바 왼쪽 옆(양옆 자리 카드 숫자와 안 닿게)
+        else { const inner = node.dataset.bdx === 'l'; dl.style.left = (inner ? left + W + 14 : left - 14) + 'px'; dl.style.top = '38.5px'; }
+    }
+}
+/**
+ * [BD_SD_WIN_0_10_142] 승자 족보 바가 다른 자리의 족보 알약과 겹치면(같은 열 위 자리 — 명패 바로 아래 알약) 그 알약을 자기 공개 카드 안쪽 아래로 올린다
+ * (WIN 배지와 같은 자리 · 숫자·작은 무늬는 그대로 보임). 그린 뒤 위치를 재야 해서 renderNow 끝에서
+ */
+function bdWinFix() {
+    if (!bdMobile() || !S.winners) return;
+    const hds = [...document.querySelectorAll('#seats .bd-whd')];
+    if (!hds.length) return;
+    const hit = (a, c) => a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom;
+    for (const p of document.querySelectorAll('#seats .bd-sdr')) {
+        const pr = p.getBoundingClientRect();
+        if (!hds.some((h) => h.closest('.seat') !== p.closest('.seat') && hit(pr, h.getBoundingClientRect()))) continue;
+        const box = p.parentNode.querySelector(':scope > .avc.shown');
+        if (!box) continue;
+        const k = pr.height / (p.offsetHeight || 1) || 1;
+        const dy = (box.getBoundingClientRect().bottom - 6 - pr.bottom) / k;
+        p.style.top = ((parseFloat(p.style.top) || 0) + dy) + 'px'; p.classList.add('up');
+    }
+    // 아래 바(수익금 | 명패)가 옆 자리 공개 카드의 숫자·작은 무늬에 닿으면(위 가운데 자리 승자 ↔ 오른쪽·왼쪽 위 자리) 닿는 쪽만 줄인다
+    for (const bar of document.querySelectorAll('#seats .bd-wbar')) {
+        const seat = bar.closest('.seat'), br = bar.getBoundingClientRect();
+        const k = br.width / (bar.offsetWidth || 1) || 1;
+        let l = br.left, r = br.right;
+        for (const o of document.querySelectorAll('#seats .seat > .avc.shown .rank, #seats .seat > .avc.shown .pip')) {   // 카드 바탕(빈 곳)은 덮어도 된다 — 숫자·작은 무늬만 피한다
+            if (o.closest('.seat') === seat) continue;
+            const or = o.getBoundingClientRect();
+            if (!(or.top < br.bottom && br.top < or.bottom && or.left < r && l < or.right)) continue;
+            if (or.left > (l + r) / 2) r = Math.min(r, or.left - 2); else l = Math.max(l, or.right + 2);
+        }
+        if (l === br.left && r === br.right || r - l < 60 * k) continue;
+        const L = (parseFloat(bar.style.left) || 0) + (l - br.left) / k, W = (r - l) / k, aw = W * 0.4;   // 줄었으면 명패 몫을 60%로(닉네임·보유머니가 잘리지 않게)
+        bar.style.left = L + 'px'; bar.style.width = W + 'px';
+        const am = bar.querySelector('.bd-wamt'); am.style.width = aw + 'px';
+        const t = am.querySelector('b'); t.style.fontSize = Math.max(9, Math.min(parseFloat(t.style.fontSize) || 15, (aw - 8) / textEm(t.textContent))).toFixed(1) + 'px';
+        const nb = seat.querySelector(':scope > .namebox.in-wbar');
+        if (nb) { nb.style.left = (L + aw) + 'px'; nb.style.width = (W - aw) + 'px'; }
+    }
+}
 function otherSeatMobile(node, s, a, inHand) {
     const seat = s.seat;
     node.style.left = mobileAvatarX(a) + 'px';
@@ -2489,12 +2620,15 @@ function otherSeatMobile(node, s, a, inHand) {
     // [AV_M_SMALL_0_10_25] 원형 프로필 69 → 62(10% 작게, 운영 요청 11-20). 가운데는 그대로
     const av = avatarEl(s, 62, seat, true, 0.1); av.style.left = '-31px'; av.style.top = '-31px'; node.appendChild(av);
     seatFx(node, seat, av, 62, true);
+    { const x = mobileAvatarX(a); node.dataset.bdx = x < 110 ? 'l' : x > 280 ? 'r' : ''; }   // [BD_SD_RANK_0_10_129] 화면 끝 자리는 족보 알약을 안쪽으로
+    if (isBadugi() && bdOppNow(seat)) { av.classList.add('bd-xchg'); bdOppCards(node, av, seat, a); }   // [BD_DRAW_FX_0_10_128]
     avatarCards(node, seat, inHand, a);
     const nb = nameboxEl(s, 74, 27, 7.5, 13, 62); nb.style.left = '-37px'; nb.style.top = '25px'; node.appendChild(nb);
     const tag = blindTag(seat);
     if (tag) { nb.classList.add('bl'); const b = el('span', 'blind sm', tag); b.style.left = '-33px'; b.style.top = '27px'; node.appendChild(b); }
     if (S.hand && S.hand.dealer === seat) dealerAt(node, onLeft(a) ? 45 : -45, 0, 'm');   // [DEALER_RING_0_10_59] 원형 프로필(반지름 31) 옆 — 왼쪽 자리는 오른쪽, 오른쪽 자리는 왼쪽
     if (inHand) drawBoxes(node, seat, -37, 54, true);   // [BD_DRAW_LOG_0_10_97] 명패(폭 74, 25~52) 바로 아래
+    { const wi = bdWinOf(seat); if (wi && sdShown(seat)) bdWinSeat(node, nb, seat, wi); }   // [BD_SD_WIN_0_10_142]
     bubbleFor(node, seat, 0, 23, 'sm');   // [BUB_PLATE_0_10_26] 아래 끝 = 이름 상자(25) 2px 위   // [BUBBLE_CENTER_0_10_11] 아바타 가운데(0) · [M_CARD_AV2_0_10_25] 이름 상자(25) 바로 위 · [BUB_PILL_0_10_25] 알약(19px)이 이름 상자에 닿게
     resultFor(node, seat, 0, 54, 0, 0, 'sm');
 }
@@ -2525,7 +2659,340 @@ function avatarCards(node, seat, inHand, a) {
     node.appendChild(box);
 }
 
+/**
+ * [BD_M_UI_0_10_126] 휴대폰 바둑이 내 자리 — 사용자 시안 「바둑이 모바일 UI 최종」(redesign/BUYIN_BADUGI_CLAUDE_KO.md, 12-15).
+ *   카드 바로 위 한 줄 = 왼쪽 프로필·닉네임·보유머니 / 가운데 족보(짧게) + 아침·점심·저녁 바꾼 장수 / 오른쪽 이모티콘·선물(나란히).
+ *   카드 4장 = 같은 크기로 화면 80%(312px) 폭에 겹침(오른쪽 카드가 앞 카드의 약 18% 를 덮음), 내 바꾸기 차례에만 왼쪽 아래 체크박스.
+ *   아래 스테이 · N장 바꾸기 두 버튼은 #actions(table.css [BD_M_UI_0_10_126]). 좌표는 화폭 390×844 — table.css 와 같은 값
+ */
+const BD_MUI = { cx: 46, cy: 554, av: 64, nbL: 4, nbT: 576, nbW: 84, nbH: 30, rankT: 536, drawT: 571, btnR: 382, btnY: 546, cardX: 39, cardT: 626 };
+function heroSeatMobileBd(node, s, inHand) {
+    const seat = s.seat, U = BD_MUI;
+    node.style.left = '0px'; node.style.top = '0px';
+    const av = avatarEl(s, U.av, seat, true, 0.15); av.classList.add('bd-hav');
+    if (S.turn && S.turn.seat === seat && !s.sitout) av.classList.add('bd-turn');   // 내 차례 — 프로필에 금색 타이머 링 강조
+    av.style.left = (U.cx - U.av / 2) + 'px'; av.style.top = (U.cy - U.av / 2) + 'px'; node.appendChild(av);
+    seatFx(node, seat, av, U.av, true);
+    const nb = nameboxEl(s, U.nbW, U.nbH, 9, 15, U.av); nb.style.left = U.nbL + 'px'; nb.style.top = U.nbT + 'px'; node.appendChild(nb);
+    // 프로필 아래 아이콘 줄은 없다 — 이모티콘·선물은 오른쪽에 한 번만
+    heroButtons(node, 0, U.btnY, true);
+    const hb = node.lastElementChild, nb2 = hb.children.length; hb.classList.add('bd-hbtn'); hb.style.left = (U.btnR - (nb2 * 42 + (nb2 - 1) * 8)) + 'px';   // 오른쪽 끝 382 에 맞춘다(42px 버튼 · 간격 8 — table.css)
+    if (S.hand && S.hand.dealer === seat) dealerAt(node, U.cx + U.av / 2 + 12, U.cy + (bdWinOf(seat) ? -4 : 14), 'm-hero');   // [BD_SD_WIN_0_10_142] 이겼으면 수익금 칸(명패 오른쪽)과 안 겹치게 조금 위
+    const cards = S.hole && S.hand && S.holeHandId === S.hand.handId ? S.hole.map(codeOf) : (S.reveal[seat] || []).map(codeOf);
+    if (inHand && cards.length) {
+        const hole = el('div', 'hole m bd bd2' + (inHand.folded ? ' folded' : ''));
+        hole.style.left = U.cardX + 'px'; hole.style.top = U.cardT + 'px';
+        holeCards(hole, cards, inHand);
+        showLift(hole, seat);
+        node.appendChild(hole);
+        if (cards.length > 2 && !bdWinOf(seat)) drawBoxes(node, seat, 195 - BD_HERO_BOX.m.w / 2, U.drawT, true, true);   // [BD_SD_WIN_0_10_142] 내가 이기면 그 줄은 수익금 자리
+        const fx = bdFxNow();   // [BD_DRAW_FX_0_10_128] 교체 연출 중에는 바꾸기 전 족보 — 마지막 카드가 뒤집힌 뒤 새 족보
+        // [BD_SD_RANK_0_10_129] 결과 때도 족보 알약을 남긴다(엔진 족보) — 이기면 금빛 바탕 「WIN」
+        const wHand = S.winners ? (S.winners.hands[seat] || '') : '';
+        const rank = S.winners ? (inHand.folded ? null : wHand) : heroFaceUp() ? (fx ? fx.oldRank : heroHandName(cards)) : null;
+        const iWon = !!(S.winners && wHand && S.winners.seats[seat] > 0);
+        if (!inHand.folded && !fx && !S.winners) madeHandSfx(rank);
+        const sh = rank ? bdShort(rank) : null;
+        if (sh) {
+            // [BD_SD_WIN_0_10_142] 이기면 카드 위 알약 = 왕관 + 족보(WIN 은 카드 위 배지로)
+            const hr = el('div', 'bd-rank ' + sh.tier + (inHand.folded ? ' fd' : '') + (iWon ? ' win' : ''), (iWon ? BD_CROWN : '') + esc(sh.text));
+            if (iWon && S.hand) hr.style.animationDelay = animDelay(`bdhw:${S.hand.handId}`);
+            hr.dataset.testid = 'bd-rank'; hr.style.top = U.rankT + 'px';
+            node.appendChild(hr);
+        }
+        const wi = bdWinOf(seat);
+        if (wi) {
+            // [BD_SD_WIN_0_10_142] 내 승리 — 카드 묶음(4장 312px) 안쪽 아래 가운데 WIN 배지, 묶음 바깥 금빛, 수익금은 명패 오른쪽(테이블 안쪽)에 붙인다
+            hole.classList.add('bd-wcards');
+            if (S.hand) hole.style.setProperty('--wgd', animDelay(`bdwg:${S.hand.handId}:${seat}`));
+            const W = 90 + 3 * 74, bw = W * 0.8, bh = 32;
+            const bd = bdWinBadge(bw, bh, `bdwb:${S.hand ? S.hand.handId : ''}:${seat}`);
+            bd.classList.add('hero'); bd.style.left = (U.cardX + (W - bw) / 2) + 'px'; bd.style.top = (U.cardT + 130 - bh - 10) + 'px';
+            node.appendChild(bd);
+            const am = el('div', 'bd-wamt hero', `<b>+${esc(dm(wi.won))}</b>`);
+            am.style.left = (U.nbL + U.nbW - 2) + 'px'; am.style.top = U.nbT + 'px'; am.style.height = U.nbH + 'px';
+            am.dataset.testid = 'bd-win-amt';
+            node.insertBefore(am, nb);   // 명패 뒤(명패 오른쪽 끝에 붙어 한 줄로 보인다)
+        }
+    }
+    if (bdPeekLanded()) {
+        // [BD_PEEK_0_10_130] 카드 바로 위 한 줄 — 안내 · 남은 시간 게이지 · 초 / 아래 버튼 자리 = 다시 덮기 · 바로 확인
+        const p = S.bdPeek, left = bdPeekLeft();
+        const bar = el('div', 'bd-pk-bar' + (left < 1500 ? ' low' : ''), `<span class="t">${esc(t(p.touched ? 'bdPeekBusy' : 'bdPeekHint'))}</span><i class="g"><b style="width:${(left / BD_PEEK_MS * 100).toFixed(2)}%"></b></i><span class="n">${esc(bdPeekSecTxt(left))}</span>`);
+        bar.dataset.testid = 'bd-peek-bar';
+        node.appendChild(bar);
+        const bx = el('div', 'bd-pk-btns');
+        const b1 = el('button', 'pk-cover', esc(t('bdPeekCover'))); b1.dataset.testid = 'bd-peek-recover'; b1.onclick = bdPeekRecover;
+        const b2 = el('button', 'pk-open', esc(t('bdPeekOpen'))); b2.dataset.testid = 'bd-peek-open'; b2.onclick = (e) => { e.stopPropagation(); bdPeekDone('open'); };
+        bx.append(b1, b2); node.appendChild(bx);
+    }
+    if (!(S.winners && S.winners.big)) bubbleFor(node, seat, U.nbL + U.nbW / 2, U.nbT - 2, 'sm');
+    resultFor(node, seat, U.cx, U.nbT + U.nbH + 2, U.cx, U.cy - 8, 'sm');
+}
+/**
+ * [BD_M_UI_0_10_126] 족보를 짧게 — 「Base 8-6-A」 → 「8베이스」, 「Made 5-4-3-A」 → 「5메이드」, 「Two-base 5-A」 → 「5투베이스」, 골프·세컨드·써드는 이름만.
+ *   badugiHand 가 고른 유효 족보(엔진 BadugiEvaluator 와 같은 규칙)의 맨 위 카드 — 원래 네 장의 최댓값이 아니다. 색 = 메이드 골드 · 베이스 화이트 · 투베이스/노베이스 밝은 회색
+ */
+function bdShort(name) {
+    const m = /^(Golf|Second|Third|Made|Base|Two-base|No-base)\s+(\S+)/.exec(String(name || ''));
+    if (!m) return null;
+    const lang = getLang();
+    const full = localHand(m[0], lang);
+    const word = full.endsWith(m[2]) ? full.slice(0, -m[2].length).trim() : m[1];
+    const top = m[2].split('-')[0].replace('T', '10');
+    const tier = /^(Golf|Second|Third|Made)$/.test(m[1]) ? 'made' : m[1] === 'Base' ? 'base' : 'low';
+    if (/^(Golf|Second|Third)$/.test(m[1])) return { text: word, tier };
+    const tight = lang === 'ko' || lang === 'ja' || lang === 'zh';
+    return { text: tight ? top + word : top + ' ' + word, tier };
+}
+/**
+ * [BD_DRAW_FX_0_10_128] 휴대폰 바둑이 카드 교체 연출 — 사용자 지시서 redesign/BUYIN_BADUGI_DRAW_CLAUDE_KO.md(12-15), 참고 영상 BUYIN_BADUGI_MOBILE.mp4 0~6초.
+ *   덱·버린 카드함 없이 자리마다: 상대 = 프로필 금빛 테두리 + 「N장 교체」, 프로필 안쪽에서 뒷면 N장이 테이블 안쪽으로 나갔다 사라지고(80ms 간격·250ms)
+ *   첫 카드 출발 540ms 뒤 같은 수가 안쪽에서 프로필 뒤로 들어온다. 스테이 = 프로필 「STAY」 약 1초(소리·카드 없음).
+ *   나 = 서버가 새 패(봉투)를 보낸 뒤에만 — 고른 카드가 왼쪽부터 100ms 간격으로 300ms 동안 위로 짧게(처음 160ms 에 뒷면으로 돌며) 작아져 사라지고,
+ *   첫 방출 550ms 뒤 새 카드가 뒷면으로 같은 순서·100ms 간격 350ms 동안 커지며 빈 자리에 내려앉아 250ms 뒤집힌다. 고르지 않은 카드는 자리 그대로.
+ *   공개된 숫자(바꾼 장수)만 쓴다 — 상대 패·버린 위치는 받지도 짐작하지도 않는다. 시각은 S.anim 처럼 실제 시각으로 두어 다시 그려도 이어지고,
+ *   백그라운드에서 돌아오거나 다시 접속하면 지난 연출은 다시 돌지 않는다. 모두 화면 연출 — 서버·타이머·엔진 규칙은 그대로
+ */
+const BDX = { hOutGap: 100, hOut: 300, hInAt: 550, hInGap: 100, hIn: 350, hRev: 250, oGap: 80, oMs: 250, oInAt: 540, stay: 1000 };
+const bdMobile = () => isBadugi() && S.layout === 'mobile';
+/** 지금 연출 중인 내 교체(없으면 null) — 이 판·끝나지 않은 것만 */
+function bdFxNow() {
+    const f = S.bdFx;
+    if (!f || !S.hand || f.handId !== S.hand.handId) return null;
+    if (Date.now() >= f.end) return null;
+    return f;
+}
+/** 상대 교체 연출 끝 시각 */
+const bdOppEnd = (o) => o.t0 + BDX.oInAt + (o.n - 1) * BDX.oGap + BDX.oMs;
+function bdOppNow(seat) {
+    const o = S.bdOpp && S.bdOpp[seat];
+    if (!o || !S.hand || o.handId !== S.hand.handId || Date.now() >= bdOppEnd(o)) return null;
+    return o;
+}
+function bdStayNow(seat) {
+    const o = S.bdStay && S.bdStay[seat];
+    if (!o || !S.hand || o.handId !== S.hand.handId || Date.now() >= o.t0 + BDX.stay) return null;
+    return o;
+}
+/** 카드 마찰음(짧게 자른 카드 소리) · 뒤집기 소리 — 늦게 깨어난 타이머(백그라운드)는 소리를 내지 않는다 */
+function bdSfxAt(at, name, vol, dur) {
+    const id = setTimeout(() => {
+        S.bdTimers = (S.bdTimers || []).filter((x) => x !== id);
+        if (document.hidden || Date.now() - at > 150) return;
+        play(name, vol, dur);
+    }, Math.max(0, at - Date.now()));
+    (S.bdTimers || (S.bdTimers = [])).push(id);
+}
+function bdSfxStop() { for (const id of S.bdTimers || []) clearTimeout(id); S.bdTimers = []; }
+/** 내 차례가 다시 오면 남은 내 교체 연출을 걷고 지금 상태(새 패·족보·기록)를 바로 보인다 — 연출 때문에 입력을 늦추지 않는다 */
+function bdFxFinish() {
+    if (S.bdPeek) bdPeekDone('turn');   // [BD_PEEK_0_10_130] 내 입력이 필요하다 — 드래그 공개도 바로 끝낸다
+    const f = bdFxNow();
+    if (!f) return;
+    const past = Date.now() - 5000;   // 뒤집기 연출(dr 키, 1.5초)도 다시 돌지 않게
+    for (const x of f.ins) S.anim[`dr:${f.handId}:${x.i}`] = past;
+    S.bdFx = null;
+    if (S.bdHold) delete S.bdHold[mySeat()];
+    bdSfxStop();
+}
+/** 그리는 순서(받은 카드 번호 배열) — 휴대폰 바둑이는 한 번 바꾼 뒤부터 자리(슬롯)를 고정한다: 새 카드는 버린 자리에 그대로 들어간다 */
+function bdSlotOrder(cards) {
+    const sl = S.bdSlot;
+    // [BD_HERO_ASC_0_10_131] 자리 고정은 교체 연출(밀어서 확인 포함) 동안만 — 끝나면 숫자 낮은 순으로 다시 정렬(미끄러지듯)
+    if (bdMobile() && bdFxNow() && sl && S.hand && sl.handId === S.hand.handId && S.hole && S.holeHandId === S.hand.handId && S.hole.length === cards.length && sl.order.length === cards.length) {
+        const at = new Map(S.hole.map((op, k) => [op.i, k]));
+        const idx = sl.order.map((i) => at.get(i));
+        if (idx.every((k) => k !== undefined)) return idx;
+    }
+    return bdOrder(cards);
+}
+/** 상대 교체 카드 — 프로필 안쪽 가장자리 → 테이블 안쪽(약 50px)으로 부채꼴, 사라짐 / 들어오는 카드는 그 반대. 아바타(node 원점) 뒤에 넣는다 */
+function bdOppCards(node, av, seat, a) {
+    const o = bdOppNow(seat);
+    if (!o) return;
+    const sc = (a && a.scale) || 1;
+    const ax = mobileAvatarX(a), ay = parseFloat(node.style.top) || 0;
+    let dx = 195 - ax, dy = 400 - ay; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const px = -dy, py = dx, R0 = 22, D = 50 / sc;
+    for (let k = 0; k < o.n; k++) {
+        const f = k - (o.n - 1) / 2;
+        const vars = { '--sx': dx * R0, '--sy': dy * R0, '--ex': dx * (R0 + D) + px * f * 11, '--ey': dy * (R0 + D) + py * f * 11, '--r': f * 14 };
+        for (const dir of ['out', 'in']) {
+            const c = el('div', 'bdo-card ' + dir);
+            c.appendChild(cardEl(null));
+            for (const [kk, v] of Object.entries(vars)) c.style.setProperty(kk, kk === '--r' ? v.toFixed(1) + 'deg' : v.toFixed(1) + 'px');
+            const at = o.t0 + (dir === 'in' ? BDX.oInAt : 0) + k * BDX.oGap;
+            c.style.animationDelay = ((at - Date.now()) / 1000).toFixed(3) + 's';
+            node.insertBefore(c, av);
+        }
+    }
+    renderAt(bdOppEnd(o) + 20);
+}
+/** [BD_DRAW_FX_0_10_128] DRAW 소식(모두에게 공개된 바꾼 장수) — 스테이 = STAY, 상대 N장 = 교체 연출 + 장수 칸은 연출이 끝난 뒤. 내 교체는 새 패가 올 때(bdHeroDraw) */
+function bdOnDraw(d, k) {
+    const handId = S.hand.handId, seat = d.seat, n = Number(d.amount) || 0;
+    const sk = `${handId}:${seat}:${k}`;
+    S.bdSeen = S.bdSeen && S.bdSeen.handId === handId ? S.bdSeen : Object.assign(new Set(), { handId });
+    if (S.bdSeen.has(sk)) return;   // 같은 소식이 두 번 와도(다시 접속·중복) 한 번만
+    S.bdSeen.add(sk);
+    if (document.hidden || !S.live) return;   // 백그라운드·첫 화면 복원 — 기록만, 연출·소리 없음
+    const now = Date.now();
+    if (n === 0) { (S.bdStay || (S.bdStay = {}))[seat] = { handId, t0: now }; return; }   // 스테이 — 카드·소리 없음
+    if (seat === mySeat()) {
+        const f = bdFxNow();
+        if (f) (S.bdHold || (S.bdHold = {}))[seat] = { handId, k, until: f.end };   // 내 장수 칸은 마지막 카드가 뒤집힌 뒤
+        return;
+    }
+    const o = { handId, t0: now, n: Math.min(4, n) };
+    (S.bdOpp || (S.bdOpp = {}))[seat] = o;
+    (S.bdHold || (S.bdHold = {}))[seat] = { handId, k, until: bdOppEnd(o) };
+    for (let j = 0; j < o.n; j++) { bdSfxAt(now + j * BDX.oGap, 'card', 0.3, 0.16); bdSfxAt(now + BDX.oInAt + j * BDX.oGap, 'card', 0.3, 0.16); }
+}
+/** [BD_DRAW_FX_0_10_128] 서버가 내 새 패를 보냈다(교체 확정) — 버린 자리(왼쪽부터)에 새 카드, 나머지는 자리 그대로. 연출 시각표를 만든다 */
+function bdHeroDraw(handId, cards) {
+    const old = S.hole;
+    const oldRank = heroHandName(old.map(codeOf));   // 연출 동안은 바꾸기 전 족보 그대로(남은 카드만으로 족보가 먼저 바뀌어 보이지 않게)
+    const orderDeck = bdSlotOrder(old.map(codeOf)).map((k) => old[k].i);
+    const keep = new Set(cards.map((x) => x.i)), had = new Set(old.map((x) => x.i));
+    const fresh = cards.filter((x) => !had.has(x.i));
+    const outPos = orderDeck.map((i, pos) => (keep.has(i) ? -1 : pos)).filter((x) => x >= 0);
+    const order = orderDeck.slice();
+    outPos.forEach((pos, k) => { if (fresh[k]) order[pos] = fresh[k].i; });
+    S.bdSlot = { handId, order };
+    if (!fresh.length || fresh.length !== outPos.length || document.hidden) return;
+    const t0 = Date.now() + 30, byPos = {}, ins = [];
+    // [BD_PEEK_0_10_130] 저녁에 정확히 한 장 바꿨으면 — 착지 뒤 자동 뒤집기 대신 덮개를 손으로 밀어 확인(착지부터 5초, 지나면 자동 공개)
+    const peekOn = bdMobile() && fresh.length === 1 && S.hand && S.hand.stage === 'draw3' && S.bdPeekLast !== handId && !(S.bdPeek && S.bdPeek.handId === handId);
+    outPos.forEach((pos, k) => {
+        const op = old.find((x) => x.i === orderDeck[pos]);
+        const o = { code: codeOf(op), t: t0 + k * BDX.hOutGap }, n = { i: fresh[k].i, t: t0 + BDX.hInAt + k * BDX.hInGap };
+        byPos[pos] = { out: o, in: n }; ins.push(n);
+        bdSfxAt(o.t, 'card', 0.35, 0.16); bdSfxAt(n.t, 'card', 0.35, 0.16);
+        if (!peekOn) bdSfxAt(n.t + BDX.hIn, 'board', 0.4, 0.22);
+    });
+    if (peekOn) {
+        const land = ins[0].t + BDX.hIn, deadline = land + BD_PEEK_MS;
+        bdPeekClear();
+        S.bdPeek = { handId, pos: outPos[0], i: ins[0].i, land, deadline, dx: 0, dy: 0, touched: false, done: false, ptr: null };
+        S.bdPeek.tm = setTimeout(() => bdPeekDone('timeout'), deadline - Date.now() + 5);
+        setTimeout(() => { if (S.bdPeek && S.bdPeek.handId === handId && !S.bdPeek.done) { renderNow(); bdPeekTick(); } }, land - Date.now() + 5);
+        for (const x of ins) S.anim[`dr:${handId}:${x.i}`] = deadline - HOLE_FLIP_S * 1000;
+        S.bdFx = { handId, t0, byPos, ins, end: deadline, oldRank, peek: true };
+        renderAt(land + 10);
+        return;
+    }
+    const end = ins[ins.length - 1].t + BDX.hIn + BDX.hRev;
+    // 족보 알약·메이드 빛은 마지막 카드가 뒤집힌 뒤(bdShownCards: 키 + HOLE_FLIP_S = end)
+    for (const x of ins) S.anim[`dr:${handId}:${x.i}`] = end - HOLE_FLIP_S * 1000;
+    S.bdFx = { handId, t0, byPos, ins, end, oldRank };
+    renderAt(end + 20);
+}
+/**
+ * [BD_PEEK_0_10_130] 저녁 마지막 한 장 드래그 공개 — 사용자 지시서 redesign/BUYIN_BADUGI_EVENING_DRAG_CLAUDE_KO.md(12-16).
+ *   새 카드 앞면(서버가 확정한 패) 위에 같은 크기의 불투명한 뒷면 덮개를 포개고, 덮개만 손가락과 1:1 로 평행 이동한다.
+ *   마감 = 착지 시각 + 5초(고정 — 첫 터치·재터치·다시 그리기로 다시 시작하지 않는다). 손 안 대면 5초에 자동 공개, 완전히 떨어지면·「바로 확인」이면 즉시.
+ *   공개는 bdPeekDone 한 곳에서 한 번만(효과음·족보 반영). 화면 연출뿐 — 교체 요청을 다시 보내지 않고 서버 타이머도 그대로.
+ *   내 차례가 오거나(bdFxFinish) 판이 끝나면(onResult) 바로 걷는다
+ */
+const BD_PEEK_MS = 8000, BD_PEEK_W = 90, BD_PEEK_H = 130;
+const SVG_PEEK = '<svg class="pk-ar" viewBox="0 0 60 60"><path d="M30 4l-5 6h10zM30 56l-5-6h10zM4 30l6-5v10zM56 30l-6-5v10z"/></svg>'
+    + '<svg class="pk-fg" viewBox="0 0 24 24"><path d="M10 13V4.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4.5a6.5 6.5 0 0 1-6.5 6.5h-1.2a6 6 0 0 1-4.6-2.2L4.3 16a1.5 1.5 0 0 1 2.3-2L8 15.5V7.5a1.5 1.5 0 0 1 2-1.4"/></svg>';
+function bdPeekOn() { const p = S.bdPeek; return !!(p && !p.done && S.hand && p.handId === S.hand.handId); }
+function bdPeekLanded() { return bdPeekOn() && Date.now() >= S.bdPeek.land; }
+function bdPeekLeft() { return Math.max(0, S.bdPeek.deadline - Date.now()); }
+function bdPeekSecTxt(ms) { return t('bdPeekSec').replace('{s}', (Math.ceil(ms / 100) / 10).toFixed(1)); }
+function bdPeekCvEl() { return document.querySelector('.bd-pk-cv'); }
+function bdPeekApply(anim) {
+    const p = S.bdPeek, cv = bdPeekCvEl();
+    if (!p || !cv) return;
+    cv.style.transition = anim ? 'transform .18s ease-out' : 'none';
+    cv.style.transform = `translate(${p.dx.toFixed(1)}px,${p.dy.toFixed(1)}px)`;
+}
+function bdPeekListen(on) {
+    const f = on ? 'addEventListener' : 'removeEventListener';
+    window[f]('pointermove', bdPeekMove, { passive: false });
+    window[f]('pointerup', bdPeekUp);
+    window[f]('pointercancel', bdPeekUp);
+}
+function bdPeekDown(e) {
+    const p = S.bdPeek;
+    e.preventDefault(); e.stopPropagation();
+    if (!bdPeekLanded() || p.ptr !== null) return;   // 두 번째 손가락은 무시
+    const r = e.currentTarget.getBoundingClientRect();
+    p.k = (r.width / BD_PEEK_W) || 1;   // 휴대폰 화폭 배율(390 화폭 → 화면 px)
+    p.ptr = e.pointerId; p.sx = e.clientX; p.sy = e.clientY; p.bx = p.dx; p.by = p.dy;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_e) { /* 다시 그려도 window 가 계속 따라간다 */ }
+    bdPeekListen(true);
+    if (!p.touched) {
+        p.touched = true;   // 첫 터치 — 손가락·화살표를 걷고 「카드 확인 중」
+        document.querySelectorAll('.bd-pk-hint').forEach((x) => x.remove());
+        const tx = document.querySelector('.bd-pk-bar .t'); if (tx) tx.textContent = t('bdPeekBusy');
+    }
+    bdPeekApply(false);
+}
+function bdPeekMove(e) {
+    const p = S.bdPeek;
+    if (!p || p.ptr !== e.pointerId) return;
+    e.preventDefault();
+    p.dx = p.bx + (e.clientX - p.sx) / p.k; p.dy = p.by + (e.clientY - p.sy) / p.k;
+    bdPeekApply(false);
+    if (Math.abs(p.dx) >= BD_PEEK_W || Math.abs(p.dy) >= BD_PEEK_H) bdPeekDone('apart');   // 앞면과 완전히 떨어졌다
+}
+function bdPeekUp(e) {
+    const p = S.bdPeek;
+    if (!p || p.ptr !== e.pointerId) return;
+    p.ptr = null; bdPeekListen(false);   // 그 자리에서 멈춘다 — 시간은 계속 흐른다
+}
+function bdPeekRecover(e) {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    const p = S.bdPeek;
+    if (!bdPeekLanded()) return;
+    if (p.ptr !== null) { p.ptr = null; bdPeekListen(false); }
+    p.dx = 0; p.dy = 0; bdPeekApply(true);   // 약 180ms 동안 제자리로 — 마감 시각은 그대로
+}
+function bdPeekTick() {
+    const p = S.bdPeek;
+    if (!p || p.done) return;
+    const now = Date.now();
+    if (now >= p.deadline) { bdPeekDone('timeout'); return; }
+    if (now >= p.land) {
+        const bar = document.querySelector('.bd-pk-bar');
+        if (bar) {
+            const left = p.deadline - now;
+            const n = bar.querySelector('.n'); if (n) n.textContent = bdPeekSecTxt(left);
+            const g = bar.querySelector('.g b'); if (g) g.style.width = (left / BD_PEEK_MS * 100).toFixed(2) + '%';
+            bar.classList.toggle('low', left < 1500);
+        }
+    }
+    p.raf = requestAnimationFrame(bdPeekTick);
+}
+function bdPeekClear() {
+    const p = S.bdPeek;
+    if (!p) return;
+    clearTimeout(p.tm); cancelAnimationFrame(p.raf);
+    if (p.ptr !== null) { const cv = bdPeekCvEl(); try { if (cv) cv.releasePointerCapture(p.ptr); } catch (_e) { /* 이미 풀림 */ } }
+    bdPeekListen(false);
+}
+/** 공개 — 수동 완료·완전 분리·5초·바로 확인·내 차례·판 끝 모두 여기서 한 번만 */
+function bdPeekDone(why) {
+    const p = S.bdPeek;
+    if (!p || p.done) return;
+    p.done = true;
+    bdPeekClear();
+    S.bdPeek = null; S.bdPeekLast = p.handId;
+    const now = Date.now();
+    if (S.hand && S.hand.handId === p.handId) {
+        S.anim[`dr:${p.handId}:${p.i}`] = now - HOLE_FLIP_S * 1000;   // 새 카드는 지금부터 보이는 카드(족보·메이드 빛이 이때부터)
+        if (S.bdFx && S.bdFx.handId === p.handId) S.bdFx.end = now;
+        if (S.bdHold) delete S.bdHold[mySeat()];
+        if (why !== 'end' && !document.hidden) play('board', 0.4, 0.22);
+    }
+    renderNow();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.bdPeek && Date.now() >= S.bdPeek.deadline) bdPeekDone('timeout'); });   // 백그라운드에서 기한이 지났으면 바로 공개
 function heroSeatMobile(node, s, a, inHand) {
+    if (isBadugi()) return heroSeatMobileBd(node, s, inHand);   // [BD_M_UI_0_10_126]
     const seat = s.seat;
     node.style.left = '0px'; node.style.top = '0px';   // 영웅 묶음은 화폭 왼쪽 아래 고정
     // [HERO_M_BIG_0_10_11] 프로필·이름 상자·아래 버튼 줄을 20% 키웠다(운영 요청 11-16). 아래 끝(버튼 줄 819)은 그대로, 버튼 줄은 이름 상자 폭에 맞춘다.
@@ -2616,13 +3083,17 @@ function omOrder(cards) {
 /** [BADUGI_0_10_96] 바둑이 정렬 — 족보에 든 카드(낮은 순) 왼쪽, 버릴 만한 카드(높은 순) 오른쪽. 그리는 순서만(번호 idx 는 받은 순서) */
 function bdOrder(cards) {
     // [BD_RANK_AFTER_FLIP_0_10_121] 아직 뒤집히지 않은 새 카드는 족보 계산에서 빼고 맨 오른쪽(받은 순서) — 자리로 결과가 미리 보이지 않게
+    // [BD_HERO_ASC_0_10_131] 사용자 요청 12-16 — 왼쪽부터 숫자 낮은 순(A=1, 같은 숫자는 무늬 순). 족보 카드 먼저 정렬은 그만둔다
     const shown = bdShownCards(cards.map((c, i) => i));
     const sh = new Set(shown);
-    const bh = badugiHand(shown.map((i) => cards[i]));
-    const keep = new Set(bh ? bh.keep.map((k) => shown[k]) : []);
     const rv = (c) => ({ A: 1, T: 10, J: 11, Q: 12, K: 13 }[c[0]] || Number(c[0]));
-    const idx = shown;
-    return [...idx.filter((i) => keep.has(i)).sort((a, b) => rv(cards[a]) - rv(cards[b])), ...idx.filter((i) => !keep.has(i)).sort((a, b) => rv(cards[a]) - rv(cards[b])), ...cards.map((_c, i) => i).filter((i) => !sh.has(i))];
+    const cmp = (a, b) => (rv(cards[a]) - rv(cards[b])) || 'shdc'.indexOf(cards[a][1]) - 'shdc'.indexOf(cards[b][1]);
+    return [...shown.slice().sort(cmp), ...cards.map((_c, i) => i).filter((i) => !sh.has(i))];
+}
+/** [BD_SD_ASC_0_10_129] 낮은 숫자부터(A=1) — 같은 숫자는 무늬 순 */
+function bdAsc(list) {
+    const rv = (c) => ({ A: 1, T: 10, J: 11, Q: 12, K: 13 }[c[0]] || Number(c[0]));
+    return [...list].sort((a, b) => { const x = codeOf(a), y = codeOf(b); return (rv(x) - rv(y)) || 'shdc'.indexOf(x[1]) - 'shdc'.indexOf(y[1]); });
 }
 /** [BADUGI_0_10_96] 버릴 카드 고르기 — 덱 위치로 기억(정렬이 바뀌어도 같은 카드) */
 function toggleDrawSel(i) {
@@ -2630,7 +3101,70 @@ function toggleDrawSel(i) {
     const key = S.turn.handId + ':' + S.turn.q;
     if (!S.drawSel || S.drawSel.key !== key) { S.drawSel = new Set(); S.drawSel.key = key; }
     if (S.drawSel.has(i)) S.drawSel.delete(i); else S.drawSel.add(i);   // [BD_PICK_SILENT_0_10_119] 고를 때 체크 소리 없음
+    S.bdSelAt = Date.now();   // [BD_ONE_BTN_0_10_141] 고른 카드가 바뀐 순간 — 150ms 동안 확정 버튼만 막는다(카드 고르기는 그대로)
+    if (S.bdPress) S.bdPress.bad = true;   // 누르고 있는 동안 구성이 바뀌면 그 누름은 무효
+    if (S.bdKey) S.bdKey.bad = true;
+    // [BD_M_UI_0_10_126] 들림(150ms)·내려감(120ms) 연출 시각 — 고르면 그 시각(양수), 풀면 음수(내려가기 시작 시각)로 둔다
+    const mk = `bdsel:${key}:${i}`;
+    if (S.drawSel.has(i)) S.anim[mk] = Date.now(); else S.anim[mk] = -Date.now();
     renderNow();
+}
+/**
+ * [BD_ONE_BTN_0_10_141] 확정 버튼 오입력 막기 — 사용자 지시서 redesign/BUYIN_BADUGI_SINGLE_BUTTON_MOBILE_PC_KO.md(12-16).
+ *   서명(sig) = 지금 바꾸기 차례(판·순번) + 고른 카드 목록. 누르기 시작할 때와 뗄 때 sig 가 같아야 하고,
+ *   고른 카드가 바뀐 뒤 150ms(BD_GUARD_MS) 안에 누르기 시작한 것·두 손가락·취소된 포인터·버튼 밖에서 뗀 것·키 반복은 버린다(나중에 실행하지 않는다).
+ *   마우스·터치는 pointerdown/up 으로만, 키보드(Enter·Space)는 keydown/click(detail 0)으로만 받는다
+ */
+const BD_GUARD_MS = 150;
+/** [BD_ONE_BTN_0_10_141] PC 확정 버튼을 내 카드 묶음 가운데에 맞춘다 — 기존 버튼 줄(act-main) 밖으로는 안 나간다. 카드 묶음은 판 동안 그대로라 버튼도 고정 */
+function bdBtnAlign() {
+    const c = $('.a-call'), m = $('.act-main'), h = document.querySelector('#seats .hole.bd');
+    if (!c || !m || !$('#actions').classList.contains('bd-draw') || S.layout === 'mobile') { if (c) c.style.removeProperty('--bdbx'); return; }
+    if (!h) return;
+    const mr = m.getBoundingClientRect(), hr = h.getBoundingClientRect();
+    const k = mr.width / (m.offsetWidth || mr.width || 1);   // 화면 축소 비율
+    const want = ((hr.left + hr.right) / 2 - (mr.left + mr.right) / 2) / k;
+    const room = (m.offsetWidth - c.offsetWidth) / 2;
+    c.style.setProperty('--bdbx', Math.max(-room, Math.min(room, want)).toFixed(1) + 'px');
+}
+function bdDrawSel() {
+    const tr = S.turn;
+    if (!tr || !tr.draw || tr.seat !== mySeat()) return null;
+    const key = tr.handId + ':' + tr.q;
+    return S.drawSel && S.drawSel.key === key ? [...S.drawSel].map(Number).sort((a, b) => a - b) : [];
+}
+function bdDrawSig() { const sel = bdDrawSel(); return sel ? `${S.turn.handId}:${S.turn.q}|${sel.join(',')}` : ''; }
+const bdActing = () => !!(S.turn && S.acting === S.turn.handId + ':' + S.turn.q);   // 이 차례를 이미 보냈다(S.acting 은 지난 차례 키가 남아 있을 수 있다)
+const bdDrawGuarded = () => Date.now() - (S.bdSelAt || 0) < BD_GUARD_MS;
+function bdDrawFire(sig) {
+    if (!sig || sig !== bdDrawSig() || bdDrawGuarded() || bdActing()) return false;
+    void drawAct(bdDrawSel());
+    return true;
+}
+function bdPressWire(btn) {
+    const inDraw = () => !!(S.turn && S.turn.draw && $('#actions').classList.contains('bd-draw'));
+    btn.addEventListener('pointerdown', (e) => {
+        if (!inDraw()) return;
+        if (S.bdPress) { S.bdPress.bad = true; return; }   // 두 번째 손가락
+        S.bdPress = { pid: e.pointerId, sig: bdDrawSig(), x: e.clientX, y: e.clientY, bad: !e.isPrimary || e.button > 0 || bdDrawGuarded() || bdActing() };
+    });
+    btn.addEventListener('pointerup', (e) => {
+        const p = S.bdPress; S.bdPress = null;
+        if (!p || p.bad || p.pid !== e.pointerId || !inDraw()) return;
+        const r = btn.getBoundingClientRect();   // 터치는 손가락이 버튼 밖으로 나가도 버튼으로 오므로 마지막 손가락 자리를 확인
+        const x = e.clientX || e.clientY ? e.clientX : p.x, y = e.clientX || e.clientY ? e.clientY : p.y;
+        if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+        bdDrawFire(p.sig);
+    });
+    btn.addEventListener('pointercancel', () => { S.bdPress = null; });
+    btn.addEventListener('keydown', (e) => {
+        if (!inDraw() || (e.key !== 'Enter' && e.key !== ' ')) return;
+        if (e.repeat) { e.preventDefault(); return; }   // 키 반복으로 두 번 나가지 않게
+        S.bdKey = { sig: bdDrawSig(), bad: bdDrawGuarded() || bdActing() };
+    });
+    window.addEventListener('pointerdown', (e) => { if (S.bdPress && e.pointerId !== S.bdPress.pid) S.bdPress.bad = true; }, true);
+    window.addEventListener('pointermove', (e) => { if (S.bdPress && e.pointerId === S.bdPress.pid) { S.bdPress.x = e.clientX; S.bdPress.y = e.clientY; } }, true);   // 다른 곳을 같이 누른 멀티터치
+    window.addEventListener('pointerup', (e) => { if (S.bdPress && e.pointerId === S.bdPress.pid && e.target !== btn && !btn.contains(e.target)) S.bdPress = null; }, true);
 }
 /** [BADUGI_0_10_96] 카드 바꾸기 — 버릴 카드(덱 위치, 오름차순)에 내 키로 서명해 보낸다. 빈 목록 = 스테이 */
 async function drawAct(discard) {
@@ -2654,6 +3188,7 @@ async function drawAct(discard) {
     toastErr(r ? (r.error || 'draw failed') : t('netRetry'));
     render();
 }
+const SVG_CK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';   // [BD_M_UI_0_10_126] 체크박스 체크
 const SVG_SORT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg>';
 /** [OM_SORT_0_10_23] 정렬 버튼 — 한 번 누를 때마다 숫자순 → 무늬순 → 받은 순서. 지금 방식을 글자로 보인다 */
 function sortButton(parent, x, y, mobile) {
@@ -2715,22 +3250,67 @@ function holeCards(hole, cards, inHand) {
     const key = `h:${S.hand.handId}`;
     if (cards.length > 2) hole.classList.add('om', 'om' + cards.length);   // [OMAHA_0_10_23] 내 카드 4·5장 — 겹쳐 펼친다
     // [OM_SORT_0_10_23] 오마하 정렬 — 그리는 순서만 바꾼다(번호 idx·연출 키·보여 주기·빛은 받은 순서 번호 그대로, data-i)
-    const order = isBadugi() ? bdOrder(cards) : cards.length > 2 && !inDark() ? omOrder(cards) : cards.map((_c, i) => i);   // [BADUGI_0_10_96] 족보에 든 카드 왼쪽(낮은 순), 버릴 카드 오른쪽
+    const order = isBadugi() ? bdSlotOrder(cards) : cards.length > 2 && !inDark() ? omOrder(cards) : cards.map((_c, i) => i);   // [BADUGI_0_10_96] 족보에 든 카드 왼쪽(낮은 순), 버릴 카드 오른쪽
     // [BADUGI_0_10_96] 내 바꾸기 차례 — 카드를 눌러 버릴 카드 고르기(다시 누르면 취소). 고른 카드는 위로 들리고 「버림」
     const picking = isBadugi() && !inHand.folded && S.turn && S.turn.draw && S.turn.seat === mySeat() && S.holeHandId === S.hand.handId;
     const bdGlow = isBadugi() ? bdMadeGlow(cards) : null;   // [BD_MADE_GLOW_0_10_121]
+    const fxH = hole.classList.contains('bd2') ? bdFxNow() : null;   // [BD_DRAW_FX_0_10_128] 내 교체 연출 중
     // [OM_SORT_WAVE_0_10_23] 정렬 웨이브 — 한 번만. 다시 그려도 처음부터 다시 돌지 않게 누른 시각부터 지난 만큼 음수 지연(종전엔 400ms 안에 한 번 더 그려지면 두 번 움직였다)
     const sortAge = S.omSortAt ? Date.now() - S.omSortAt : 1e9;
+    // [BD_HERO_ASC_0_10_131] 바둑이 순서가 바뀌면(교체 연출이 끝나 다시 정렬) 옛 자리에서 새 자리로 0.32초 미끄러진다 — 다시 그려도 이어서
+    let bdSl = null;
+    if (isBadugi() && S.hand) {
+        const ids = order.map((idx) => (S.hole && S.holeHandId === S.hand.handId && S.hole[idx] ? 'd' + S.hole[idx].i : 'c' + cards[idx]));
+        const k = ids.join(','), pv = S.bdOrd;
+        if (!pv || pv.hand !== S.hand.handId) S.bdOrd = { hand: S.hand.handId, ids, k };
+        else if (pv.k !== k) { const from = {}; pv.ids.forEach((id, p) => { from[id] = p; }); S.bdOrd = { hand: S.hand.handId, ids, k, at: Date.now(), from }; }
+        const o = S.bdOrd, age = o.at ? Date.now() - o.at : 1e9;
+        if (age < 320 && !fxH) { bdSl = { ids, from: o.from, age }; renderAt(o.at + 340); }
+    }
     let pos = 0;
     order.forEach((idx) => {
         const c = cards[idx];
         const w = el('div', 'hc');
         w.dataset.i = String(idx);
         if (sortAge < 800) { w.classList.add('om-wave'); w.style.animationDelay = `${((pos * 70) - sortAge) / 1000}s`; }
+        if (bdSl) { const f = bdSl.from[bdSl.ids[pos]]; if (f !== undefined && f !== pos) { w.classList.add('bd-slide'); w.style.setProperty('--bdsh', String(f - pos)); w.style.animationDelay = (-bdSl.age / 1000).toFixed(3) + 's'; } }
         pos += 1;
         // [HERO_DEAL_FLIP_0_10_10] 딜 비행이 도착하기 전에는 숨긴다(visibility — 3D 뒤집기를 깨지 않는다)
         const dk = `dlh:${S.hand.handId}:${idx}`;
         if (dk in S.anim && Date.now() - S.anim[dk] < 400) { w.classList.add('dlh'); w.style.animationDelay = animDelay(dk); }
+        if (pos === order.length && isBadugi()) w.classList.add('bd-last');   // [BD_CARD03_0_10_128] 맨 오른쪽 카드 — 덮는 카드가 없어 체크박스가 카드 오른쪽 위
+        const fxs = fxH && fxH.byPos[pos - 1];
+        if (fxs) {
+            // [BD_DRAW_FX_0_10_128] 버린 자리 — 나가는 옛 카드(앞→뒷면, 위로·작게) + 들어오는 새 카드(뒷면으로 커지며 착지 → 앞면). 자리 크기·겹침은 그대로
+            const now = Date.now();
+            w.classList.add('bdx-slot');
+            const pk = fxH.peek && bdPeekOn() && S.bdPeek.pos === pos - 1 ? S.bdPeek : null;   // [BD_PEEK_0_10_130]
+            if (pk && now >= pk.land) {
+                // 착지 뒤 — 앞면은 고정, 그 위에 같은 크기 불투명 뒷면 덮개(첫 프레임부터 덮여 있다). 덮개만 손가락을 따라 움직인다
+                w.classList.add('bd-pk');
+                w.appendChild(cardEl(c, { bd: true }));
+                const cv = el('div', 'bd-pk-cv');
+                cv.appendChild(cardEl(null));
+                cv.style.transform = `translate(${pk.dx.toFixed(1)}px,${pk.dy.toFixed(1)}px)`;
+                if (!pk.touched) { const h = el('div', 'bd-pk-hint', SVG_PEEK); h.style.animationDelay = ((pk.land - now) / 1000).toFixed(3) + 's'; cv.appendChild(h); }
+                cv.dataset.testid = 'bd-peek-cover';
+                cv.addEventListener('pointerdown', bdPeekDown);
+                cv.onclick = (e) => e.stopPropagation();
+                w.appendChild(cv);
+                hole.appendChild(w);
+                return;
+            }
+            if (now < fxs.out.t + BDX.hOut) {
+                const o = el('div', 'bdx-out'); o.style.setProperty('--d', ((fxs.out.t - now) / 1000).toFixed(3) + 's');
+                const f = cardEl(fxs.out.code, { bd: true }); f.classList.add('bdx-f'); const b = cardEl(null); b.classList.add('bdx-b');
+                o.append(f, b); w.appendChild(o);
+            }
+            const ni = el('div', 'bdx-in' + (pk ? ' pk' : '')); ni.style.setProperty('--d', ((fxs.in.t - now) / 1000).toFixed(3) + 's');   // [BD_PEEK_0_10_130] pk = 뒷면 그대로 착지(뒤집지 않음)
+            const b = cardEl(null); b.classList.add('bdx-b'); const f = cardEl(c, Object.assign({}, winLook(c), { bd: true })); f.classList.add('bdx-f');
+            ni.append(b, f); w.appendChild(ni);
+            hole.appendChild(w);
+            return;
+        }
         if (inDark()) {
             w.appendChild(cardEl(null));
             // [ITD_ORIG_0_10_9] 원본 InTheDarkSeal — 보라 베일 + 문장 밀랍 봉인
@@ -2741,17 +3321,28 @@ function holeCards(hole, cards, inHand) {
                 if (idx === cards.length - 1) w.appendChild(el('div', 'peek-hint', esc(t('darkPeek'))));
             }
         } else {
-            const opts = inHand.folded ? { dim: true } : winLook(c);
+            const opts = Object.assign({}, inHand.folded ? { dim: true } : winLook(c), isBadugi() ? { bd: true } : null);   // [BD_CARD03_0_10_128] · [BD_PREMIUM_0_10_143] PC 도 같은 앞면
             const kk = key + ':' + idx;   // 카드마다 0.12초 차이로 뒤집는다(시각은 카드별 키로 기억)
             if (S.anim[key] && !(kk in S.anim)) S.anim[kk] = S.anim[key] + idx * HOLE_STAGGER_MS;
             const op = S.hole && S.holeHandId === S.hand.handId ? S.hole[idx] : null;
             const dk2 = op ? `dr:${S.hand.handId}:${op.i}` : '';   // [BADUGI_0_10_96] 방금 바꿔 받은 카드
-            if (dk2 && dk2 in S.anim && Date.now() - S.anim[dk2] < 1500) w.appendChild(flipEl(c, opts, dk2, 'deal', 0, HOLE_FLIP_S));
+            const bdFxDone = hole.classList.contains('bd2') && S.bdFx && S.bdFx.handId === S.hand.handId && op && S.bdFx.ins.some((x) => x.i === op.i);   // [BD_DRAW_FX_0_10_128] 이미 연출로 뒤집었다
+            if (dk2 && !bdFxDone && dk2 in S.anim && Date.now() - S.anim[dk2] < 1500) w.appendChild(flipEl(c, opts, dk2, 'deal', 0, HOLE_FLIP_S));
             else w.appendChild(S.anim[key] ? flipEl(c, opts, kk, 'deal', 0, HOLE_FLIP_S) : cardEl(c, opts));
             if (dk2 && bdGlow && bdGlow.keys.has(dk2)) { w.classList.add('bd-made'); w.style.setProperty('--bdg-d', bdGlow.d); }   // [BD_MADE_GLOW_0_10_121] 메이드일 때만 · 다 뒤집힌 뒤
             if (picking && op) {
                 const on = !!(S.drawSel && S.drawSel.has(op.i));
-                w.classList.add('bd-pick'); if (on) { w.classList.add('bd-sel'); w.appendChild(el('span', 'bd-x', esc(t('drawDiscard')))); }
+                w.classList.add('bd-pick');
+                if (hole.classList.contains('bd2')) {
+                    // [BD_M_UI_0_10_126] 휴대폰 — 「버림」 글자 대신 왼쪽 아래 체크박스(카드 그림과 함께 12px 들림). 다시 그려도 연출이 처음부터 다시 돌지 않게 시각 키로 이어 간다
+                    const tk = `${S.turn.handId}:${S.turn.q}`;
+                    const ck = el('span', 'bd-ck' + (on ? ' on' : ''), on ? SVG_CK : '');
+                    ck.style.setProperty('--ckd', animDelay('bdck:' + tk));
+                    w.appendChild(ck);
+                    const mk = `bdsel:${tk}:${op.i}`;
+                    if (on) { w.classList.add('bd-sel'); w.style.setProperty('--bdd', animDelay(mk)); }
+                    else if (mk in S.anim && S.anim[mk] < 0 && Date.now() + S.anim[mk] < 400) { w.classList.add('bd-unsel'); w.style.setProperty('--bdd', ((-S.anim[mk] - Date.now()) / 1000).toFixed(3) + 's'); }
+                } else if (on) { w.classList.add('bd-sel'); w.appendChild(el('span', 'bd-x', esc(t('drawDiscard')))); }
                 w.dataset.testid = 'bd-card-' + idx;
                 w.onclick = (e) => { e.stopPropagation(); toggleDrawSel(op.i); };
             }
@@ -2867,6 +3458,8 @@ function resultFor(parent, seat, cx, top, ax, ay, size = '') {
     // [SHOWDOWN_SEQ_0_10_4] 보통 쇼다운은 카드를 연 자리부터 족보 글자 — 승자·금액은 다 연 뒤에
     if (!S.winners) {
         const rk = S.sd && S.sd.ranks && S.hand && S.sd.handId === S.hand.handId && seat !== mySeat() && sdShown(seat) ? S.sd.ranks[seat] : '';
+        const bs = rk && bdMobile() ? bdShort(rk) : null;
+        if (bs) { bdSeatRank(parent, seat, bs, false, cx, top); return; }   // [BD_SD_RANK_0_10_129]
         if (rk) { const n = el('div', 'seat-note sd-rank' + (size ? ' ' + size : ''), esc(localHand(rk, getLang())));   /* [HAND_I18N_0_10_12] */ n.style.animationDelay = animDelay(`sdr:${S.hand.handId}:${seat}`); /* [WIN_ONCE_0_10_27] */ n.style.left = cx + 'px'; n.style.top = top + 'px'; parent.appendChild(n); }
         return;
     }
@@ -2874,7 +3467,12 @@ function resultFor(parent, seat, cx, top, ax, ay, size = '') {
     const hand = S.reveal[seat] || seat === mySeat() ? S.winners.hands[seat] : '';
     // [HAND_I18N_0_10_12] 다른 플레이어 족보 글자는 화면 언어로, 내(영웅) 것은 영어 그대로
     const handTxt = hand ? (seat === mySeat() ? hand : localHand(hand, getLang())) : '';
-    if (hand || won) {
+    const bs = hand && bdMobile() ? bdShort(hand) : null;
+    if (bs) {
+        // [BD_SD_RANK_0_10_129] 휴대폰 바둑이 결과 — 상대는 자리 아래 짧은 족보 알약(승자는 금빛으로 크게), 내 족보는 카드 위 알약(heroSeatMobileBd). 금액은 알약 아래
+        if (seat !== mySeat() && !(won > 0)) bdSeatRank(parent, seat, bs, false, cx, top, 0);   // [BD_SD_WIN_0_10_142] 승자는 bdWinSeat(카드 위 족보 · 아래 수익금)
+        if (won && seat === mySeat() && !bdMobile()) { const n = el('div', 'seat-note' + (size ? ' ' + size : ''), `<b>+${dm(won)}</b>`); n.style.left = cx + 'px'; n.style.top = (top + (seat !== mySeat() ? (won > 0 ? 27 : 23) : 0)) + 'px'; parent.appendChild(n); }
+    } else if (hand || won) {
         const n = el('div', 'seat-note' + (size ? ' ' + size : ''), (hand ? esc(handTxt) : '') + (won ? ` <b>+${dm(won)}</b>` : ''));
         n.style.left = cx + 'px'; n.style.top = top + 'px';
         parent.appendChild(n);
@@ -2887,6 +3485,17 @@ function resultFor(parent, seat, cx, top, ax, ay, size = '') {
         w.style.left = ax + 'px'; w.style.top = (ay + 18) + 'px';
         parent.appendChild(w);
     }
+}
+
+/** [BD_SD_RANK_0_10_129] 상대 자리 짧은 족보 알약 — 내 족보(.bd-rank)와 같은 말·색(메이드 골드 · 베이스 화이트 · 그 밖 회색), 승자는 금빛 바탕 */
+function bdSeatRank(parent, seat, bs, win, cx, top, won = 0) {
+    const side = parent.dataset.bdx || '';   // 왼쪽 열 = 명패 왼쪽 끝에 맞춰 오른쪽으로, 오른쪽 열 = 명패 오른쪽 끝에 맞춰 왼쪽으로(화면 밖으로 안 나가게)
+    const n = el('div', 'bd-sdr ' + bs.tier + (win ? ' win' : '') + (side ? ' at-' + side : ''), (win ? '<i>WIN</i>' : '') + esc(bs.text) + (won > 0 ? `<em>+${dm(won)}</em>` : ''));
+    if (side === 'l') cx -= 37; else if (side === 'r') cx += 37;
+    n.dataset.testid = 'bd-sdr-' + seat;
+    if (S.hand) n.style.animationDelay = animDelay(`bdsdr:${S.hand.handId}:${seat}:${win ? 1 : 0}`);
+    n.style.left = cx + 'px'; n.style.top = top + 'px';
+    parent.appendChild(n);
 }
 
 /** 판에 건 칩 — PC 는 이름 상자 가장자리(팟 쪽)에 붙인다. 영웅 칩은 16px 위 */
@@ -2903,8 +3512,9 @@ function renderActions() {
     const meP = S.hand && S.hand.seats.find((x) => x.seat === mySeat());
     $('.room-label').classList.toggle('hide', S.layout === 'mobile');
     $('.a-fold').disabled = false; $('.a-call').disabled = false;   // [RAISE_ORIG_0_10_9] 게이지 잠금은 내 차례에서만 다시 건다
+    if (bdPeekOn() && !(tr && tr.seat === mySeat())) { box.hidden = true; box.classList.remove('pre'); return; }   // [BD_PEEK_0_10_130] 확인 중에는 아래 버튼 자리를 다시 덮기 · 바로 확인이 쓴다
     if (!tr || tr.seat !== mySeat() || !S.hand) {
-        box.classList.remove('my-turn');
+        box.classList.remove('my-turn', 'bd-draw', 'bd-bet');   // [BD_M_UI_0_10_126] 지난 내 차례의 바꾸기·베팅 배치가 예약 버튼에 남지 않게
         S.mGauge = false; $('.mgauge').hidden = true; $('.presets').style.visibility = '';
         // 예약 액션 — 판에 들어 있고 아직 폴드·올인 전이면 폴드 자리가 「체크/폴드」 예약 버튼(예전 화면)
         if (S.hand && meP && !meP.folded && !meP.allIn && !S.winners && !bdDrawing()) {   // [BADUGI_0_10_96] 바꾸기 단계엔 예약 없음
@@ -2941,6 +3551,7 @@ function renderActions() {
     box.hidden = false; box.classList.remove('pre');
     for (const b of ['.a-fold', '.a-call', '.a-raise']) $(b).classList.remove('reserved', 'off');   // [AUTO3_0_10_77]
     box.classList.toggle('bd-draw', !!tr.draw); box.classList.toggle('bd-bet', isBadugi() && !tr.draw);
+    if (!tr.draw) { const c0 = $('.a-call'); c0.classList.remove('bd-x', 'bd-stay'); if (c0.dataset.testid === 'bd-confirm') delete c0.dataset.testid; $('.a-fold').disabled = false; }   // [BD_ONE_BTN_0_10_141]
     if (tr.draw) return renderDrawActions(box, tr);   // [BADUGI_0_10_96]
     $('.a-fold .t').textContent = t('fold'); const fs = $('.a-fold .s'); if (fs) fs.textContent = '';
     $('.room-label').classList.add('hide');
@@ -3010,9 +3621,13 @@ function renderDrawActions(box, tr) {
     const n = S.drawSel ? S.drawSel.size : 0;
     S.mGauge = false; $('.mgauge').hidden = true;
     const f = $('.a-fold'), c = $('.a-call'), rz = $('.a-raise');
+    // [BD_ONE_BTN_0_10_141] 확정 버튼 하나 — 0장 = 스테이(다크 그레이), 1장↑ = N장 바꾸기(에메랄드). 스테이 버튼·오른쪽 버튼은 CSS 로 아예 뺀다(자리·클릭·포커스 없음)
     f.querySelector('.t').textContent = t('drawStay'); const fs = f.querySelector('.s'); if (fs) fs.textContent = '';
-    c.querySelector('.t').textContent = n ? tn('drawN', n) : t('drawBtn'); c.querySelector('.s').textContent = '';
-    c.disabled = !n; c.dataset.act = 'DRAW';
+    f.disabled = true; rz.blur(); f.blur();
+    c.querySelector('.t').textContent = n ? tn('drawN', n) : t('drawStay'); c.querySelector('.s').textContent = '';
+    c.disabled = false; c.dataset.act = n ? 'DRAW' : 'STAY'; c.dataset.testid = 'bd-confirm';
+    c.classList.toggle('bd-x', !!n); c.classList.toggle('bd-stay', !n);
+    if (S.layout !== 'mobile') requestAnimationFrame(bdBtnAlign);   // PC — 내 카드 묶음 가운데 쪽으로(기존 버튼 영역 안에서만)
     rz.disabled = true; rz.querySelector('.t').textContent = ''; rz.querySelector('.s').textContent = '';
     const pre = $('.presets'); pre.innerHTML = ''; pre.style.visibility = '';
     pre.appendChild(el('div', 'bd-pick-hint', esc(t('drawPick'))));
@@ -3164,6 +3779,7 @@ async function act(action, amount) {
 }
 
 function wireButtons() {
+    bdPressWire($('.a-call'));
     $('.a-fold').onclick = () => {
         if ($('#actions').classList.contains('pre')) {   // 예약 켜고 끄기
             if (!S.hand) return;
@@ -3172,12 +3788,15 @@ function wireButtons() {
             renderActions();
             return;
         }
-        if (S.turn && S.turn.draw) { void drawAct([]); return; }   // [BADUGI_0_10_96] 스테이
+        if (S.turn && S.turn.draw) return;   // [BD_ONE_BTN_0_10_141] 바꾸기 차례엔 이 버튼이 없다(스테이도 가운데 확정 버튼)
         act('FOLD');
     };
     $('.a-call').onclick = (e) => {
         if ($('#actions').classList.contains('pre')) { preReserve('checkfold'); return; }
-        if (S.turn && S.turn.draw) { if (S.drawSel && S.drawSel.size) void drawAct([...S.drawSel]); return; }   // [BADUGI_0_10_96] N장 체인지   // [CHECK_FOLD_0_10_80] 자동체크/폴드(종전 [AUTO3_0_10_77] 자동체크)
+        if (S.turn && S.turn.draw) {   // [BD_ONE_BTN_0_10_141] 마우스·터치는 bdPressWire(누르고 뗄 때) — 여기는 키보드(detail 0)만
+            if (e.detail === 0) { const k = S.bdKey; S.bdKey = null; if (k && !k.bad) bdDrawFire(k.sig); }
+            return;
+        }   // [CHECK_FOLD_0_10_80] 자동체크/폴드(종전 [AUTO3_0_10_77] 자동체크)
         act(e.currentTarget.dataset.act);
     };
     /** [AUTO3_0_10_77] 자동체크·자동콜 예약 켜고 끄기 — 지금 판 금액에 건다(자동폴드와 셋 중 하나만) */
@@ -3282,7 +3901,6 @@ function wireButtons() {
         if (e.origin !== new URL(LOBBY_URL).origin) return;
         const d = e.data || {};
         if (d.src !== 'buyin-lobby') return;
-        if (d.type === 'vmark-ready') { vmBridgeReady(e.source); return; }   // [VMARK]
         if (d.type === 'close') closeRebuyPop();
         else if (d.type === 'profile-saved') toast(t('pfSaved'), 3000);   // [AVATAR_LIVE_0_10_32] 그림은 엔진이 자리 정보로 바꿔 보낸다
         else if (d.type === 'host-pending') {   // [WATCH_0_10_20] 대기 중인 바이인 신청 수(방장 관전)
@@ -3502,9 +4120,9 @@ function wireButtons() {
     });
     // 소리는 처음 손댈 때 켜진다(브라우저 규칙). 앱에 돌아온 뒤에도 첫 터치에서 다시 살린다
     document.addEventListener('pointerdown', () => { if (audio()) preloadSfx(); }, { passive: true });
-    $('#btn-verify').onclick = () => window.open('verify.html', '_blank', 'noopener');
+    // [NO_MY_HANDS_0_10_146] 「내 판 기록 검증하기」 화면은 지웠다(사용자 결정) — 방패는 로비 검증 센터(AI 검증)를 연다
+    $('#btn-verify').onclick = () => window.open(`${LOBBY_URL}/?panel=verify`, '_blank', 'noopener');
     $('#btn-verify').title = t('verifyLive');
-    $('#btn-vmark').onclick = () => markPrevHand();   // [VMARK] 전판 검증 체크
     // 들어온 화면(로비)으로 — 이 화면은 새 주소를 알 필요 없이 브라우저 기록으로 돌아간다
     $('.gate-back').onclick = () => goLobby();
     $('.verify-badge button').onclick = () => showProof();
@@ -3702,14 +4320,16 @@ function preloadImages() {
     const files = [...Object.values(CHIP_FILE).map((f) => `img/${f}.webp`), 'img/card_back.jpg', 'img/dealer_avatar.webp'];
     for (const f of files) { const im = new Image(); im.decoding = 'async'; im.src = `${ASSET}${f}${AV}`; imgWarm.push(im); }
 }
-function play(name, vol = 0.6) {
+function play(name, vol = 0.6, dur = 0) {   // [BD_DRAW_FX_0_10_128] dur = 앞부분만 짧게(초, 끝을 부드럽게 줄임)
     if (!S.sound) return;
     const ctx = audio();
     if (!ctx || ctx.state !== 'running') return;   // 아직 손대기 전 — 쌓아 두지 않는다(풀릴 때 한꺼번에 나지 않게)
     loadSfx(name).then((b) => {
         if (!b || !S.sound) return;
         const src = ctx.createBufferSource(), g = ctx.createGain();
-        g.gain.value = vol * S.vol; src.buffer = b; src.connect(g).connect(ctx.destination); src.start();
+        g.gain.value = vol * S.vol; src.buffer = b; src.connect(g).connect(ctx.destination);
+        if (dur > 0) { const t = ctx.currentTime; g.gain.setValueAtTime(vol * S.vol, t + dur * 0.6); g.gain.linearRampToValueAtTime(0, t + dur); src.start(t, 0, dur); }
+        else src.start();
     });
 }
 /**
@@ -4365,7 +4985,7 @@ function openProfile(seat, av) {
         if (s.sitout) { const r = await cmd('back'); if (r && !r.ok) toastErr(r.error || ''); }
         else askAway();
     };
-    // [PF_MENU_0_10_28] 모바일 내 프로필 — 상단 아이콘(나가기·소리·전체화면·설정·검증·전판 검증 체크)을 여기서 누른다. 원래 버튼을 그대로 누르는 것이라 동작은 같다
+    // [PF_MENU_0_10_28] 모바일 내 프로필 — 상단 아이콘(나가기·소리·전체화면·설정·검증)을 여기서 누른다. 원래 버튼을 그대로 누르는 것이라 동작은 같다
     box.querySelectorAll('[data-pf]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); closeProfile(); const o = document.getElementById(b.dataset.pf); if (o) o.click(); }; });
     box.classList.toggle('menu', seat === mySeat() && menuInProfile());
     box.hidden = false;
@@ -4430,9 +5050,8 @@ function profileMenuHtml(awayHtml = '') {
     // [PF_MENU2_0_10_28] 첫 줄 소리·전체화면·설정, 둘째 줄 카드 검증·자리 비움 — 줄마다 같은 폭으로 나눈다
     const row1 = [['btn-sound', S.sound ? t('sound') + ' ON' : t('sound') + ' OFF'], ['btn-fs', t('fullscreen')], ['btn-settings', t('settings')]].filter(([id]) => vis(id)).map(btn);
     const row2 = [['btn-verify', t('verify')]].filter(([id]) => vis(id)).map(btn).concat(awayHtml ? [awayHtml] : []);
-    const vm = vis('btn-vmark') ? `<button type="button" class="pf-vmark" data-pf="btn-vmark">${ico('btn-vmark')}<span>${esc($('#btn-vmark span').textContent || t('vmark'))}</span></button>` : '';
     return [row1, row2].filter((r) => r.length).map((r) => `<div class="pf-menu">${r.join('')}</div>`).join('')
-        + vm + `<button type="button" class="pf-leave" data-pf="btn-leave" data-testid="pf-leave">${ico('btn-leave')}<span>${esc(sngForfeitable() ? t('sgForfeit') : t('leave'))}</span></button>`;   // [SNG_FORFEIT_0_10_104]
+        + `<button type="button" class="pf-leave" data-pf="btn-leave" data-testid="pf-leave">${ico('btn-leave')}<span>${esc(sngForfeitable() ? t('sgForfeit') : t('leave'))}</span></button>`;   // [SNG_FORFEIT_0_10_104]
 }
 function closeProfile() { const b = $('#pf-pop'); if (b) b.hidden = true; clearTimeout(pfTimer); }
 
@@ -5073,9 +5692,15 @@ function renderGate() {
     if (!show) return;
     const sub = $('.rq-sub', box);   // 게임 시간이 끝나 돌아왔으면 「게임이 끝났습니다」를 먼저
     sub.classList.toggle('ended', S.gateEnded);
-    sub.innerHTML = S.gateEnded ? t('ssEnded').split('\n').map((x, i) => i ? esc(x) : `<b>${esc(x)}</b>`).join('<br>') : esc(t('rqSub'));
+    const paidOut = !!(g.paid && g.paid.expired);   // [ROOM_TIME_0_10_147] 시간제 방 — 이용 시간이 끝났다(방장이 연장하면 다시 시작)
+    sub.classList.toggle('ended', S.gateEnded || paidOut);
+    sub.innerHTML = paidOut ? t('ptEnded').split('\n').map((x, i) => i ? esc(x) : `<b>${esc(x)}</b>`).join('<br>') : S.gateEnded ? t('ssEnded').split('\n').map((x, i) => i ? esc(x) : `<b>${esc(x)}</b>`).join('<br>') : esc(t('rqSub'));
     const min = g.sessionMin || 0;
     $('.rq-time', box).textContent = min ? tn('rqTime', min) : t('rqNoLimit');
+    if (g.paid) {   // [ROOM_TIME_0_10_147] 시간제 방은 게임 시간 대신 남은 이용 시간
+        const pl = g.paid.start ? g.paid.deadline - (Date.now() + S.skew) : g.paid.min * 60000;
+        $('.rq-time', box).textContent = g.paid.start ? (pl > 0 ? t('ptLeft').replace('{t}', fmtDur(pl)) : t('ptOver')) : t('ptFirst').replace('{h}', ptDur(g.paid.min));
+    }
     $('.rq-final', box).textContent = min ? t('rqFinal') : '';
     $('.rq-final', box).hidden = !min;
     if (g.sng) {   // [SNG_READY_0_10_104] 싯앤고 첫 판 전 — 참가자가 모두 들어와 준비하면 시작 · 안 오면 시작 시각 + 3분에 들어온 사람끼리
@@ -5126,12 +5751,17 @@ function renderGate() {
     // [AUTO_START_0_10_100] 6명 이상 준비 — 나머지가 준비하지 않아도 30초 뒤 함께 시작
     const autoLeft = !left && g.autoAt ? Math.max(0, Math.ceil((g.autoAt - (Date.now() + S.skew)) / 1000)) : 0;
     note.classList.toggle('go', left > 0 || autoLeft > 0);
-    note.textContent = left > 0 ? tn('rqStart', left) : autoLeft > 0 ? tn('rqAuto', autoLeft) : !mine ? (S.watch ? ((g.total || 0) < 2 ? t('rqNeed') : '') : t('rqOut')) : (g.total || 0) < 2 ? t('rqNeed') : '';
+    note.textContent = paidOut ? t('ptWait') : left > 0 ? tn('rqStart', left) : autoLeft > 0 ? tn('rqAuto', autoLeft) : !mine ? (S.watch ? ((g.total || 0) < 2 ? t('rqNeed') : '') : t('rqOut')) : (g.total || 0) < 2 ? t('rqNeed') : '';
     box.classList.toggle('counting', left > 0);
     if (!box.dataset.chat) { box.dataset.chat = '1'; renderGateChat(); }   // [GATE_CHAT_0_10_23] 처음 뜰 때 지난 대화
 }
 
 const two = (n) => String(n).padStart(2, '0');
+/** [ROOM_TIME_0_10_147] 이용 시간 분 → 「1시간 30분」 */
+function ptDur(min) {
+    const h = Math.floor(min / 60), m = min % 60;
+    return [h ? t('ptH').replace('{n}', h) : '', m ? t('ptM').replace('{n}', m) : ''].filter(Boolean).join(' ');
+}
 function fmtDur(ms) {
     const sec = Math.max(0, Math.ceil(ms / 1000));
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60;

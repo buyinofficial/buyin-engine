@@ -15,7 +15,6 @@
  *                                               {t:'ka'}  (10초마다 — 살아 있다)
  *                                   TEE → 화면  {ev, data}  (SSE 와 같은 이벤트) · {ev:'ka'}
  *                                 좌석 토큰이 맞지 않으면 {ev:'error'} 후 닫기 코드 4401.
- *   GET  /table/verify.html       내 판 기록 검증하기 (공개 화면)
  *   GET  /table/engine/<파일>     검증 화면이 그대로 돌리는 엔진 소스(지금 도는 그 파일)
  *
  * 테이블 화면은 다른 사이트의 틀(iframe) 안에서 열리지 않는다(frame-ancestors 'none') — 운영 화면이 덮어씌우지 못하게.
@@ -169,6 +168,14 @@ function tableRoutes(tables) {
                 if (!tables) return json(res, 503, { ok: false, code: 'off', error: 'table server is not enabled on this engine' });
                 if (!KICK_LIMIT.take()) return json(res, 429, { ok: false, code: 'rate', error: 'too many requests' });
                 try { return json(res, 200, { ok: true, ...tables.setSize(m && m.order) }); } catch (e) { return json(res, 400, { ok: false, code: e.code || 'error', error: e.message }); }
+            }, () => json(res, 400, { ok: false, error: 'bad json' }));
+            return true;
+        }
+        if (req.method === 'POST' && p === '/table/time') {   // [ROOM_TIME_0_10_147] 시간제 방 이용 시간 연장(콘솔 서명)
+            readJson(req).then((m) => {
+                if (!tables) return json(res, 503, { ok: false, code: 'off', error: 'table server is not enabled on this engine' });
+                if (!KICK_LIMIT.take()) return json(res, 429, { ok: false, code: 'rate', error: 'too many requests' });
+                try { return json(res, 200, { ok: true, ...tables.setTime(m && m.order) }); } catch (e) { return json(res, 400, { ok: false, code: e.code || 'error', error: e.message }); }
             }, () => json(res, 400, { ok: false, error: 'bad json' }));
             return true;
         }
